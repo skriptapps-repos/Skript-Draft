@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
+import type { PcConfig } from "@/lib/pc";
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -20,13 +21,14 @@ export const REFRESH_COOKIE = "sb-refresh-token";
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-export type Role = "user" | "beta" | "admin";
+export type Role = "user" | "beta" | "moderator" | "admin";
 export type BetaStatus = "none" | "pending" | "approved" | "rejected";
 export type ReleaseType = "major" | "minor" | "patch" | "hotfix" | "beta";
 export type Channel = "stable" | "beta";
 export type Severity = "low" | "normal" | "critical";
 export type BugStatus = "open" | "in_progress" | "resolved" | "closed";
 export type FeatureStatus = "under_review" | "planned" | "in_progress" | "completed" | "declined";
+export type FriendsVisibility = "public" | "friends" | "private";
 
 export interface Profile {
   id: string;
@@ -37,8 +39,32 @@ export interface Profile {
   beta_motivation: string | null;
   beta_rejected_at: string | null;
   windows_setup: string | null;
+  windows_version: string | null;
+  pc_config: PcConfig;
+  bio: string | null;
   badge_title: string | null;
+  show_config: boolean;
+  friends_visibility: FriendsVisibility;
+  notify_major: boolean;
+  notify_beta: boolean;
+  banned_until: string | null;
+  ban_permanent: boolean;
+  ban_reason: string | null;
   created_at: string;
+}
+
+export interface PublicProfile {
+  id: string;
+  username: string | null;
+  role: Role;
+  badge_title: string | null;
+  bio: string | null;
+  created_at: string;
+  windows_version: string | null;
+  pc_config: PcConfig | null;
+  show_config: boolean;
+  friends_visibility: FriendsVisibility;
+  is_banned: boolean;
 }
 
 export interface Changelog {
@@ -49,6 +75,7 @@ export interface Changelog {
   channel: Channel;
   content: string | null;
   download_url: string | null;
+  portable_url: string | null;
   is_published: boolean;
   published_at: string;
 }
@@ -59,23 +86,25 @@ export interface NewsItem {
   slug: string;
   summary: string | null;
   content: string | null;
+  author_id: string | null;
   is_published: boolean;
   published_at: string;
 }
 
 export interface BugReport {
   id: string;
-  user_id: string;
+  user_id: string | null;
   title: string;
   description: string;
   app_version: string | null;
   windows_version: string | null;
+  pc_config: PcConfig | null;
+  contact: string | null;
   severity: Severity;
   status: BugStatus;
   channel: Channel;
   admin_note: string | null;
   created_at: string;
-  profiles?: { username: string | null; email: string | null } | null;
 }
 
 export interface FeatureRequest {
@@ -85,6 +114,50 @@ export interface FeatureRequest {
   description: string | null;
   status: FeatureStatus;
   votes_count: number;
+  votes_up: number;
+  votes_down: number;
+  created_at: string;
+}
+
+export interface HelpPost {
+  id: string;
+  user_id: string;
+  title: string;
+  description: string;
+  status: "open" | "resolved";
+  created_at: string;
+}
+
+export interface HelpComment {
+  id: string;
+  post_id: string;
+  user_id: string;
+  body: string;
+  is_solution: boolean;
+  created_at: string;
+}
+
+export type ReportTarget = "profile" | "username" | "bio" | "idea" | "help_post" | "help_comment";
+
+export interface Report {
+  id: string;
+  reporter_id: string | null;
+  target_type: ReportTarget;
+  target_id: string;
+  target_user_id: string | null;
+  reason: string;
+  details: string | null;
+  snapshot: string | null;
+  status: "open" | "dismissed" | "actioned";
+  handled_by: string | null;
+  created_at: string;
+}
+
+export interface Friendship {
+  id: string;
+  requester: string;
+  addressee: string;
+  status: "pending" | "accepted";
   created_at: string;
 }
 
@@ -92,6 +165,7 @@ export interface AuthSession {
   access_token: string;
   refresh_token: string;
   expires_in: number;
+  user?: { id: string };
 }
 
 export interface SbResult<T> {

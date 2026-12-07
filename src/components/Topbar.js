@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { SkriptLogo } from "./Logo";
 import TabBar from "./TabBar";
-import ThemeSwitch from "./ThemeSwitch";
 import LatestDownloadButton from "./LatestDownloadButton";
 import { getAllLogiciels } from "@/data/logiciels";
 import { getCurrentProfile } from "@/lib/supabase";
@@ -9,12 +8,15 @@ import { getCurrentProfile } from "@/lib/supabase";
 export default async function Topbar() {
   const apps = getAllLogiciels();
   const profile = await getCurrentProfile();
+  const isBeta = profile?.role === "beta" || profile?.role === "admin";
   const items = [
     { href: "/", label: "Accueil", exact: true },
     ...apps.map((a) => ({ href: `/${a.slug}`, label: a.nom })),
     { href: "/changelogs", label: "Changelogs" },
     { href: "/news", label: "Actus" },
     { href: "/roadmap", label: "Roadmap" },
+    { href: "/help", label: "Aide" },
+    { href: "/beta", label: "Bêtas", disabled: !isBeta, notice: profile ? "Zone réservée aux bêta-testeurs. Postule depuis ton profil pour y accéder." : "Zone réservée aux bêta-testeurs. Connecte-toi puis postule depuis ton profil." },
   ];
   return (
     <header className="topbar">
@@ -27,11 +29,11 @@ export default async function Topbar() {
       </Link>
       <div className="rb-tab-host"><TabBar items={items} label="Navigation principale" /></div>
       <span className="spacer" />
-      <ThemeSwitch />
+      {profile && (profile.role === "admin" || profile.role === "moderator") && (
+        <Link href="/admin" className="top-btn admin-flow">{profile.role === "admin" ? "Admin" : "Modération"}</Link>
+      )}
       {profile ? (
-        <Link href={profile.role === "admin" ? "/admin" : "/dashboard"} className="top-btn">
-          {profile.role === "admin" ? "Admin" : "Mon espace"}
-        </Link>
+        <Link href="/dashboard" className="top-btn">Profil</Link>
       ) : (
         <Link href="/login" className="top-btn">Connexion</Link>
       )}

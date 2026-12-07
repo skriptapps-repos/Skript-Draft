@@ -1,9 +1,13 @@
 import Link from "next/link";
 import Flash from "@/components/Flash";
 import Pill, { featureTone } from "@/components/Pill";
-import { createFeatureRequestAction, toggleFeatureVoteAction } from "@/app/actions";
+import ReportForm from "@/components/ReportForm";
+import UserLink from "@/components/UserLink";
+import { createFeatureRequestAction } from "@/app/actions";
+import { voteFeatureAction } from "@/app/actions2";
 import { getCurrentProfile, rest, type FeatureRequest } from "@/lib/supabase";
 import { FEATURE_STATUS_LABEL, first, fmtDate } from "@/lib/format";
+import { fetchUsernames } from "@/lib/users";
 
 export const metadata = { title: "Boîte à idées & feuille de route" };
 export const dynamic = "force-dynamic";
@@ -15,18 +19,20 @@ export default async function RoadmapPage({ searchParams }: { searchParams: SP }
   const profile = await getCurrentProfile();
 
   const [ideasRes, votesRes] = await Promise.all([
-    rest<FeatureRequest[]>("/feature_requests?order=votes_count.desc,created_at.desc&limit=200"),
-    profile ? rest<{ feature_id: string }[]>(`/feature_votes?select=feature_id&user_id=eq.${profile.id}`) : Promise.resolve(null),
+    rest<FeatureRequest[]>("/feature_requests?order=votes_count.desc,created_at.desc&limit=200", { anon: true }),
+    profile ? rest<{ feature_id: string; value: number }[]>(`/feature_votes?select=feature_id,value&user_id=eq.${profile.id}`) : Promise.resolve(null),
   ]);
   const ideas = ideasRes.data ?? [];
-  const voted = new Set((votesRes?.data ?? []).map((v) => v.feature_id));
+  const names = await fetchUsernames(ideas.map((i) => i.user_id));
+  const myVote: Record<string, number> = {};
+  for (const v of votesRes?.data ?? []) myVote[v.feature_id] = v.value;
 
   return (
     <div className="ac-wrap page-in">
       <section className="panel ac-head">
         <div className="grow">
           <h1>Boîte à idées &amp; feuille de route</h1>
-          <p className="muted">Propose des fonctionnalités et vote pour celles que tu veux voir arriver en premier.</p>
+          <p className="muted">Propose des fonctionnalités, vote pour ou contre. Appuie à nouveau sur ton vote pour le retirer.</p>
         </div>
       </section>
 
@@ -47,33 +53,41 @@ export default async function RoadmapPage({ searchParams }: { searchParams: SP }
 
       <section>
         <h2 className="sec-title">Idées ({ideas.length})</h2>
-        {ideas.length === 0 ? (
-          <p className="muted">Aucune idée pour l’instant : lance-toi !</p>
-        ) : (
+        {ideas.length === 0 ? <p className="muted">Aucune idée pour l’instant : lance-toi !</p> : (
           <div className="ac-list">
             {ideas.map((f) => {
-              const mine = voted.has(f.id);
+              const v = myVote[f.id] ?? 0;
               return (
                 <article key={f.id} id={`idee-${f.id}`} className="ac-item ac-idea">
-                  {profile ? (
-                    <form action={toggleFeatureVoteAction}>
-                      <input type="hidden" name="feature_id" value={f.id} />
-                      <button type="submit" className={`ac-vote${mine ? " on" : ""}`} aria-pressed={mine} aria-label={mine ? "Retirer mon vote" : "Voter pour cette idée"}>
-                        <span aria-hidden="true">▲</span><b>{f.votes_count}</b><small>{mine ? "voté" : "voter"}</small>
-                      </button>
-                    </form>
-                  ) : (
-                    <Link href="/login?next=/roadmap" className="ac-vote" aria-label="Se connecter pour voter">
-                      <span aria-hidden="true">▲</span><b>{f.votes_count}</b><small>voter</small>
-                    </Link>
-                  )}
+                  <div className="ac-votes">
+                    {profile ? (
+                      <>
+                        <form action={voteFeatureAction}>
+                          <input type="hidden" name="feature_id" value={f.id} /><input type="hidden" name="value" value="1" />
+                          <button type="submit" className={`ac-vote${v === 1 ? " on" : ""}`} aria-pressed={v === 1} aria-label="Voter pour"><span aria-hidden="true">▲</span><b>{f.votes_up}</b></button>
+                        </form>
+                        <form action={voteFeatureAction}>
+                          <input type="hidden" name="feature_id" value={f.id} /><input type="hidden" name="value" value="-1" />
+                          <button type="submit" className={`ac-vote down${v === -1 ? " on" : ""}`} aria-pressed={v === -1} aria-label="Voter contre"><span aria-hidden="true">▼</span><b>{f.votes_down}</b></button>
+                        </form>
+                      </>
+                    ) : (
+                      <>
+                        <Link href="/login?next=/roadmap" className="ac-vote" aria-label="Se connecter pour voter"><span aria-hidden="true">▲</span><b>{f.votes_up}</b></Link>
+                        <Link href="/login?next=/roadmap" className="ac-vote down" aria-label="Se connecter pour voter"><span aria-hidden="true">▼</span><b>{f.votes_down}</b></Link>
+                      </>
+                    )}
+                  </div>
                   <div className="grow">
                     <div className="ac-meta">
                       <Pill tone={featureTone[f.status]}>{FEATURE_STATUS_LABEL[f.status]}</Pill>
+                      <span>Score : {f.votes_count > 0 ? `+${f.votes_count}` : f.votes_count}</span>
+                      <span>par <UserLink username={names[f.user_id]} /></span>
                       <span>{fmtDate(f.created_at)}</span>
                     </div>
                     <h3 style={{ margin: 0 }}>{f.title}</h3>
                     {f.description && <p className="muted" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{f.description}</p>}
+                    {profile && f.user_id !== profile.id && <ReportForm targetType="idea" targetId={f.id} returnTo={`/roadmap#idee-${f.id}`} label="Signaler cette idée" />}
                   </div>
                 </article>
               );

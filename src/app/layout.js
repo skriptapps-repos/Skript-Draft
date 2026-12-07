@@ -4,6 +4,7 @@ import "@/styles/app-ui.css";
 import "@/styles/site.css";
 import "@/styles/account.css";
 import Topbar from "@/components/Topbar";
+import AuthHashHandler from "@/components/AuthHashHandler";
 import { getAllLogiciels } from "@/data/logiciels";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -23,6 +24,7 @@ export default function RootLayout({ children }) {
     <html lang="fr" className={inter.variable} data-bg="mesh" data-anim="on" data-anim-level="lively" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeInit }} /></head>
       <body>
+        <AuthHashHandler />
         <div className="site">
           <Topbar />
           <main>{children}</main>
@@ -32,8 +34,9 @@ export default function RootLayout({ children }) {
               <Link href="/changelogs">Changelogs</Link>
               <Link href="/news">Actualités</Link>
               <Link href="/roadmap">Roadmap</Link>
+              <Link href="/help">Aide</Link>
               <a href={app.releasesUrl} target="_blank" rel="noopener noreferrer">Releases</a>
-              <a href={app.issuesUrl} target="_blank" rel="noopener noreferrer">Signaler un bug</a>
+              <Link href="/bug">Signaler un bug</Link>
             </nav>
           </footer>
         </div>

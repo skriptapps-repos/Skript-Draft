@@ -49,16 +49,16 @@ export default async function LoginPage({ searchParams }: { searchParams: SP }) 
           <h2>Créer un compte</h2>
           <form action={signupAction} className="ac-form">
             <label className="ac-field">
-              <span>Pseudo (3 à 24 caractères)</span>
-              <input className="ac-input" type="text" name="username" minLength={3} maxLength={24} autoComplete="nickname" required />
+              <span>Pseudo (3 à 24 car. : lettres, chiffres, . _ -)</span>
+              <input className="ac-input" type="text" name="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9._\-]{3,24}" title="Lettres, chiffres, point, tiret ou underscore" autoComplete="nickname" required />
             </label>
             <label className="ac-field">
               <span>Adresse e-mail</span>
               <input className="ac-input" type="email" name="email" autoComplete="email" required />
             </label>
             <label className="ac-field">
-              <span>Mot de passe (8 caractères minimum)</span>
-              <PasswordInput name="password" minLength={8} autoComplete="new-password" required />
+              <span>Mot de passe</span>
+              <PasswordInput name="password" minLength={8} autoComplete="new-password" required rules />
             </label>
             <button type="submit" className="btn btn-primary">Créer mon compte</button>
           </form>

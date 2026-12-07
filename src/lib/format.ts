@@ -12,7 +12,7 @@ export function first(v: string | string[] | undefined): string {
   return Array.isArray(v) ? (v[0] ?? "") : (v ?? "");
 }
 
-export const ROLE_LABEL = { user: "Membre", beta: "Bêta-Testeur", admin: "Admin" } as const;
+export const ROLE_LABEL = { user: "Membre", beta: "Bêta-Testeur", moderator: "Modérateur", admin: "Admin" } as const;
 export const SEVERITY_LABEL = { low: "Faible", normal: "Normale", critical: "Critique" } as const;
 export const BUG_STATUS_LABEL = { open: "Ouvert", in_progress: "En cours", resolved: "Résolu", closed: "Fermé" } as const;
 export const FEATURE_STATUS_LABEL = {
@@ -54,3 +54,26 @@ export function betaRetryDate(rejectedAt: string | null | undefined): Date | nul
   const end = new Date(Date.parse(rejectedAt) + 7 * 24 * 3600 * 1000);
   return end.getTime() > Date.now() ? end : null;
 }
+
+export function fmtDateTimeSec(iso: string | null | undefined): string {
+  if (!iso) return "";
+  return new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Europe/Paris" });
+}
+
+export const REPORT_REASONS = [
+  { value: "spam", label: "Spam ou publicité" },
+  { value: "harassment", label: "Harcèlement, insultes" },
+  { value: "inappropriate", label: "Contenu inapproprié" },
+  { value: "impersonation", label: "Usurpation d’identité" },
+  { value: "dangerous", label: "Contenu dangereux ou illégal" },
+  { value: "other", label: "Autre (description obligatoire)" },
+] as const;
+
+export const REPORT_TARGET_LABEL = {
+  profile: "Profil",
+  username: "Pseudo",
+  bio: "Bio",
+  idea: "Idée",
+  help_post: "Sujet du forum",
+  help_comment: "Commentaire du forum",
+} as const;

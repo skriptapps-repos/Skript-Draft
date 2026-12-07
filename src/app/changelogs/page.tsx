@@ -53,9 +53,10 @@ export default async function ChangelogsPage() {
               </div>
               <h3>{c.title}</h3>
               <TextBlock text={c.content} />
-              {c.download_url && (
+              {(c.download_url || c.portable_url) && (
                 <div className="ac-actions">
-                  <a className={i === 0 ? "btn btn-primary" : "btn"} href={c.download_url} rel="noopener noreferrer">Télécharger le .exe</a>
+                  {c.download_url && <a className={i === 0 ? "btn btn-primary" : "btn"} href={c.download_url} rel="noopener noreferrer">Installateur (setup)</a>}
+                  {c.portable_url && <a className="btn" href={c.portable_url} rel="noopener noreferrer">Version portable</a>}
                 </div>
               )}
             </article>

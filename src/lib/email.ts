@@ -48,3 +48,28 @@ export async function sendEmail(input: { to: string; subject: string; html: stri
     return { ok: false, error: e instanceof Error ? e.message : "Erreur réseau" };
   }
 }
+
+/** Envoi groupé (API batch de Resend, 100 destinataires par appel) : un e-mail individuel par destinataire */
+export async function sendBatchEmail(recipients: string[], subject: string, html: string): Promise<{ ok: boolean; sent: number; error?: string }> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return { ok: false, sent: 0, error: "RESEND_API_KEY manquante" };
+  const list = Array.from(new Set(recipients.filter(Boolean)));
+  if (list.length === 0) return { ok: true, sent: 0 };
+  let sent = 0;
+  for (let i = 0; i < list.length; i += 100) {
+    const chunk = list.slice(i, i + 100);
+    try {
+      const res = await fetch("https://api.resend.com/emails/batch", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(chunk.map((to) => ({ from: process.env.RESEND_FROM ?? "Skript Draft <onboarding@resend.dev>", to: [to], subject, html }))),
+        cache: "no-store",
+      });
+      if (!res.ok) return { ok: false, sent, error: `Resend ${res.status}: ${await res.text()}` };
+      sent += chunk.length;
+    } catch (e) {
+      return { ok: false, sent, error: e instanceof Error ? e.message : "Erreur réseau" };
+    }
+  }
+  return { ok: true, sent };
+}

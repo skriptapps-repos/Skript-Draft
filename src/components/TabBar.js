@@ -1,14 +1,21 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 // Onglets avec la « pastille » qui glisse (même comportement que le ruban de l'app)
 export default function TabBar({ items, label }) {
   const pathname = usePathname();
   const host = useRef(null);
   const [pill, setPill] = useState({ x: 0, w: 0, anim: false });
-  const active = items.find((i) => (i.exact ? pathname === i.href : pathname === i.href || pathname.startsWith(i.href + "/")));
+  const [notice, setNotice] = useState(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4500);
+    return () => clearTimeout(t);
+  }, [notice]);
+  const active = items.find((i) => !i.disabled && (i.exact ? pathname === i.href : pathname === i.href || pathname.startsWith(i.href + "/")));
 
   useLayoutEffect(() => {
     const measure = (anim) => {
@@ -25,11 +32,19 @@ export default function TabBar({ items, label }) {
   return (
     <nav className="rb-tabs" ref={host} aria-label={label}>
       <span className="rb-pill" style={{ width: pill.w, opacity: pill.w ? 1 : 0, transform: `translateX(${pill.x - 3}px)`, transition: pill.anim ? undefined : "none" }} />
-      {items.map((i) => (
-        <Link key={i.href} href={i.href} className={`rb-tab${i === active ? " on" : ""}`} aria-current={i === active ? "page" : undefined}>
-          {i.label}
-        </Link>
-      ))}
+      {items.map((i) =>
+        i.disabled ? (
+          <button key={i.href} type="button" className="rb-tab is-disabled" aria-disabled="true" onClick={() => setNotice(i.notice || "Indisponible pour le moment.")}>
+            {i.label}
+            <span className="rb-dot" aria-hidden="true" />
+          </button>
+        ) : (
+          <Link key={i.href} href={i.href} className={`rb-tab${i === active ? " on" : ""}`} aria-current={i === active ? "page" : undefined}>
+            {i.label}
+          </Link>
+        ),
+      )}
+    {notice && createPortal(<span className="rb-notice" role="status">🔒 {notice}</span>, document.body)}
     </nav>
   );
 }

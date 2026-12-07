@@ -74,7 +74,7 @@ function fromDb(c: Changelog): LiveVersion {
     sections: parseSections(c.content, c.title),
     releaseUrl: null,
     setup: { url, nom: url.split("/").pop() || `SkriptDraft-${c.version}.exe` },
-    portable: null,
+    portable: c.portable_url ? { url: c.portable_url, nom: c.portable_url.split("/").pop() || `SkriptDraft-Portable-${c.version}.exe` } : null,
   };
 }
 
