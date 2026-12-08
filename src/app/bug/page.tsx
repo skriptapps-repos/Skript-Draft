@@ -3,7 +3,7 @@ import BugForm from "@/components/BugForm";
 import Flash from "@/components/Flash";
 import Pill, { bugTone, severityTone } from "@/components/Pill";
 import { getPublicVersions } from "@/lib/app-data";
-import { getCurrentProfile, rest, type BugReport } from "@/lib/supabase";
+import { SUPABASE_URL, getCurrentProfile, rest, type BugReport } from "@/lib/supabase";
 import { BUG_STATUS_LABEL, SEVERITY_LABEL, first, fmtDateTime } from "@/lib/format";
 
 export const metadata = { title: "Signaler un bug" };
@@ -57,6 +57,12 @@ export default async function BugPage({ searchParams }: { searchParams: SP }) {
                   </div>
                   <h4>{b.title}</h4>
                   <p className="ac-quote">{b.description}</p>
+                  {b.screenshot_path && (
+                    <a href={`${SUPABASE_URL}/storage/v1/object/public/bug-screenshots/${b.screenshot_path}`} target="_blank" rel="noopener noreferrer">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`${SUPABASE_URL}/storage/v1/object/public/bug-screenshots/${b.screenshot_path}`} alt="Capture d’écran jointe" className="ac-shot-preview" loading="lazy" />
+                    </a>
+                  )}
                   {b.admin_note && <p className="ac-note"><b>Réponse de l’équipe :</b>{"\n"}{b.admin_note}</p>}
                 </article>
               ))}

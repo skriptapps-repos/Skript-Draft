@@ -428,6 +428,8 @@ export async function submitBugReportAction(formData: FormData): Promise<void> {
   const appVersion = str(formData, "app_version", 40);
   const windowsVersion = str(formData, "windows_version", 120);
   const contact = str(formData, "contact", 200);
+  const screenshot = str(formData, "screenshot_path", 80);
+  if (screenshot && !/^[0-9a-f-]{36}\.(png|jpg|webp|gif)$/.test(screenshot)) return go(back, "error", "Capture d’écran invalide.");
   const pc = readPcConfig(formData);
 
   if (title.length < 4) return go(back, "error", "Donne un titre au bug (4 caractères minimum).");
@@ -449,6 +451,7 @@ export async function submitBugReportAction(formData: FormData): Promise<void> {
       windows_version: windowsVersion || null,
       pc_config: pc,
       contact: profile ? null : contact || null,
+      screenshot_path: screenshot || null,
     },
   });
   if (!res.ok) return go(back, "error", `Envoi impossible : ${res.error}`);
@@ -488,6 +491,9 @@ export async function deleteBugAction(formData: FormData): Promise<void> {
   await requireStaff();
   const id = str(formData, "id", 50);
   if (!isUuid(id)) return go("/admin?tab=bugs", "error", "Requête invalide.");
+  const row = await rest<{ screenshot_path: string | null }[]>(`/bug_reports?select=screenshot_path&id=eq.${id}`);
+  const shot = row.data?.[0]?.screenshot_path;
+  if (shot) await supabaseFetch(`/storage/v1/object/bug-screenshots/${shot}`, { method: "DELETE" });
   const res = await rest(`/bug_reports?id=eq.${id}`, { method: "DELETE" });
   if (!res.ok) return go("/admin?tab=bugs", "error", `Suppression impossible : ${res.error}`);
   revalidatePath("/", "layout");
@@ -547,6 +553,7 @@ export async function createChangelogAction(formData: FormData): Promise<void> {
   if (!res.ok) return go("/admin?tab=changelogs", "error", `Publication impossible : ${res.error}`);
   const note = await notifyRelease({ version, title, channel, type: releaseType, setup: downloadUrl, portable: portableUrl });
   revalidateTag("latest-changelog");
+  revalidateTag("changelogs");
   revalidatePath("/", "layout");
   return go("/admin?tab=changelogs", "ok", `Version ${version} publiée (${channel}).${note}`);
 }
@@ -582,6 +589,7 @@ export async function updateChangelogAction(formData: FormData): Promise<void> {
   const res = await rest(`/changelogs?id=eq.${id}`, { method: "PATCH", body });
   if (!res.ok) return go("/admin?tab=changelogs", "error", `Modification impossible : ${res.error}`);
   revalidateTag("latest-changelog");
+  revalidateTag("changelogs");
   revalidatePath("/", "layout");
   return go("/admin?tab=changelogs", "ok", `Version ${version} modifiée.`);
 }
@@ -593,6 +601,7 @@ export async function deleteChangelogAction(formData: FormData): Promise<void> {
   const res = await rest(`/changelogs?id=eq.${id}`, { method: "DELETE" });
   if (!res.ok) return go("/admin?tab=changelogs", "error", `Suppression impossible : ${res.error}`);
   revalidateTag("latest-changelog");
+  revalidateTag("changelogs");
   revalidatePath("/", "layout");
   return go("/admin?tab=changelogs", "ok", "Version supprimée.");
 }
@@ -615,6 +624,24 @@ export async function createNewsAction(formData: FormData): Promise<void> {
   revalidatePath("/news");
   revalidatePath("/admin");
   return go("/admin?tab=news", "ok", "Actualité publiée.");
+}
+
+export async function updateNewsAction(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const id = str(formData, "id", 50);
+  const title = str(formData, "title", 160);
+  const slug = slugify(str(formData, "slug", 100) || title);
+  const summary = str(formData, "summary", 400);
+  const content = str(formData, "content", 20000);
+  if (!isUuid(id) || !title || !slug) return go("/admin?tab=news", "error", "Le titre est obligatoire.");
+  const res = await rest(`/news?id=eq.${id}`, {
+    method: "PATCH",
+    body: { title, slug, summary: summary || null, content: content || null, is_published: formData.get("is_published") === "on" },
+  });
+  if (!res.ok) return go("/admin?tab=news", "error", res.status === 409 ? "Ce slug existe déjà, choisis-en un autre." : `Modification impossible : ${res.error}`);
+  revalidatePath("/news");
+  revalidatePath("/admin");
+  return go("/admin?tab=news", "ok", "Actualité modifiée.");
 }
 
 export async function deleteNewsAction(formData: FormData): Promise<void> {

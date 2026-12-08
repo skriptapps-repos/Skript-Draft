@@ -37,7 +37,7 @@ export default async function Topbar() {
       ) : (
         <Link href="/login" className="top-btn">Connexion</Link>
       )}
-      <LatestDownloadButton fallbackHref={`/${apps[0].slug}/download`} />
+      <LatestDownloadButton slug={apps[0].slug} />
     </header>
   );
 }

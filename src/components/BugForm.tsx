@@ -1,4 +1,5 @@
 import PcConfigFields from "@/components/PcConfigFields";
+import ScreenshotInput from "@/components/ScreenshotInput";
 import Select from "@/components/Select";
 import { submitBugReportAction } from "@/app/actions";
 import type { PcConfig } from "@/lib/pc";
@@ -53,6 +54,7 @@ export default function BugForm({
         <span>Description (étapes pour reproduire, résultat attendu, résultat obtenu)</span>
         <textarea className="ac-input" name="description" minLength={15} maxLength={4000} required />
       </label>
+      <ScreenshotInput />
       <div><button type="submit" className="btn btn-primary">Envoyer le rapport</button></div>
     </form>
   );

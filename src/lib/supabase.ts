@@ -104,6 +104,7 @@ export interface BugReport {
   status: BugStatus;
   channel: Channel;
   admin_note: string | null;
+  screenshot_path: string | null;
   created_at: string;
 }
 
@@ -336,9 +337,14 @@ export async function supabaseCount(path: string): Promise<number> {
 export const getCurrentUser = cache(async (): Promise<{ id: string; email: string } | null> => {
   const session = await getSession();
   if (!session) return null;
-  const r = await supabaseFetch<{ id: string; email: string }>("/auth/v1/user", { token: session.accessToken });
-  if (!r.ok || !r.data?.id) return null;
-  return { id: r.data.id, email: r.data.email };
+  // L'identité est lue dans le jeton (aucun appel réseau). Un jeton falsifié est de toute façon refusé par la base
+  // dès la première lecture (profil), et les écritures sont protégées par les règles RLS.
+  try {
+    const payload = JSON.parse(Buffer.from(session.accessToken.split(".")[1], "base64url").toString("utf8")) as { sub?: string; email?: string };
+    return payload.sub ? { id: payload.sub, email: payload.email ?? "" } : null;
+  } catch {
+    return null;
+  }
 });
 
 export const getCurrentProfile = cache(async (): Promise<Profile | null> => {

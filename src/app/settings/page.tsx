@@ -146,7 +146,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
       <section className="ac-card" id="securite">
         <h2>Changer mon mot de passe</h2>
         <form action={changePasswordAction} className="ac-form">
-          <div className="ac-row-split">
+          <div className="ac-row-split ac-row-top">
             <label className="ac-field"><span>Mot de passe actuel</span><PasswordInput name="current_password" autoComplete="current-password" required /></label>
             <label className="ac-field"><span>Nouveau mot de passe</span><PasswordInput name="new_password" minLength={8} autoComplete="new-password" required rules /></label>
             <label className="ac-field"><span>Confirmer le nouveau</span><PasswordInput name="confirm_password" minLength={8} autoComplete="new-password" required /></label>

@@ -1,12 +1,22 @@
 "use client";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 
 export interface SelectOption {
   value: string;
   label: string;
 }
 
-// Menu déroulant au style du site (remplace le <select> natif). La valeur est envoyée par un champ caché.
+interface Pos {
+  left: number;
+  width: number;
+  top?: number;
+  bottom?: number;
+  maxH: number;
+}
+
+// Menu déroulant au style du site (remplace le <select> natif).
+// La liste est affichée dans <body> (portail) : elle passe toujours au premier plan, jamais coupée ni masquée.
 export default function Select({
   name,
   options,
@@ -25,23 +35,47 @@ export default function Select({
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<Pos | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
+
+  const place = useCallback(() => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = window.innerHeight - r.bottom;
+    const up = below < 240 && r.top > below;
+    setPos(
+      up
+        ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 6, maxH: Math.min(260, r.top - 16) }
+        : { left: r.left, width: r.width, top: r.bottom + 6, maxH: Math.min(260, below - 16) },
+    );
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    place();
     const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (btnRef.current?.contains(t) || listRef.current?.contains(t)) return;
+      setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [open]);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, place]);
 
   const current = options.find((o) => o.value === value);
 
   const choose = (v: string) => {
     setValue(v);
     setOpen(false);
+    btnRef.current?.focus();
   };
 
   const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -49,9 +83,8 @@ export default function Select({
       e.preventDefault();
       const idx = options.findIndex((o) => o.value === value);
       const base = open ? active : idx;
-      const next = Math.min(options.length - 1, Math.max(0, base + (e.key === "ArrowDown" ? 1 : -1)));
       setOpen(true);
-      setActive(next);
+      setActive(Math.min(options.length - 1, Math.max(0, base + (e.key === "ArrowDown" ? 1 : -1))));
     } else if (e.key === "Enter" && open && active >= 0) {
       e.preventDefault();
       choose(options[active].value);
@@ -61,9 +94,10 @@ export default function Select({
   };
 
   return (
-    <div className={`ac-select${open ? " open" : ""}${disabled ? " disabled" : ""} ${className}`.trim()} ref={ref}>
+    <div className={`ac-select${open ? " open" : ""}${disabled ? " disabled" : ""} ${className}`.trim()}>
       <input type="hidden" name={name} value={value} />
       <button
+        ref={btnRef}
         type="button"
         className="ac-select-btn"
         disabled={disabled}
@@ -81,25 +115,34 @@ export default function Select({
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
-      {open && (
-        <ul id={listId} role="listbox" className="ac-select-list">
-          {options.map((o, i) => (
-            <li
-              key={o.value}
-              role="option"
-              aria-selected={o.value === value}
-              className={`${o.value === value ? "sel" : ""}${i === active ? " act" : ""}`.trim()}
-              onMouseEnter={() => setActive(i)}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                choose(o.value);
-              }}
-            >
-              {o.label}
-            </li>
-          ))}
-        </ul>
-      )}
+      {open &&
+        pos &&
+        createPortal(
+          <ul
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            className="ac-select-list"
+            style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }}
+          >
+            {options.map((o, i) => (
+              <li
+                key={o.value}
+                role="option"
+                aria-selected={o.value === value}
+                className={`${o.value === value ? "sel" : ""}${i === active ? " act" : ""}`.trim()}
+                onMouseEnter={() => setActive(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  choose(o.value);
+                }}
+              >
+                {o.label}
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )}
     </div>
   );
 }

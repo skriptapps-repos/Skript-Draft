@@ -14,6 +14,7 @@ import {
   deleteChangelogAction,
   deleteFeatureRequestAction,
   deleteNewsAction,
+  updateNewsAction,
   reviewBetaApplicationAction,
   setBadgesAction,
   unbanUserAction,
@@ -26,6 +27,7 @@ import { deleteReportedContentAction, setHelpStatusAction, deleteHelpPostAction,
 import { checkCanManage, isBanned, isUuid } from "@/lib/act";
 import { BADGES } from "@/lib/badges";
 import {
+  SUPABASE_URL,
   getCurrentProfile,
   rest,
   supabaseCount,
@@ -394,8 +396,22 @@ async function NewsTab() {
           <div className="ac-list">
             {items.map((n) => (
               <article key={n.id} className="ac-item">
-                <div className="ac-meta"><b>{n.title}</b><span>/{n.slug}</span><span>{fmtDate(n.published_at)}</span>{n.author_id && <span>par <UserLink username={names[n.author_id]} /></span>}</div>
+                <div className="ac-meta"><b>{n.title}</b><span>/{n.slug}</span><span>{fmtDate(n.published_at)}</span>{!n.is_published && <Pill tone="warn">Brouillon</Pill>}{n.author_id && <span>par <UserLink username={names[n.author_id]} /></span>}</div>
                 {n.summary && <p className="muted">{n.summary}</p>}
+                <details className="ac-edit">
+                  <summary>Modifier cette actualité</summary>
+                  <form action={updateNewsAction} className="ac-form" style={{ marginTop: ".6rem" }}>
+                    <input type="hidden" name="id" value={n.id} />
+                    <div className="ac-row-split">
+                      <label className="ac-field"><span>Titre</span><input className="ac-input" name="title" defaultValue={n.title} maxLength={160} required /></label>
+                      <label className="ac-field"><span>Slug</span><input className="ac-input" name="slug" defaultValue={n.slug} maxLength={100} /></label>
+                    </div>
+                    <label className="ac-field"><span>Résumé</span><input className="ac-input" name="summary" defaultValue={n.summary ?? ""} maxLength={400} /></label>
+                    <label className="ac-field"><span>Contenu</span><textarea className="ac-input" name="content" defaultValue={n.content ?? ""} maxLength={20000} /></label>
+                    <label className="ac-check"><input type="checkbox" name="is_published" defaultChecked={n.is_published} /> Publiée (décoche pour la masquer sans la supprimer)</label>
+                    <div><button type="submit" className="btn btn-primary">Enregistrer les modifications</button></div>
+                  </form>
+                </details>
                 <form action={deleteNewsAction}><input type="hidden" name="id" value={n.id} /><button type="submit" className="btn ac-btn-danger">Supprimer</button></form>
               </article>
             ))}
@@ -436,6 +452,12 @@ async function BugsTab() {
                 </div>
                 <h4>{b.title}</h4>
                 <p className="ac-quote">{b.description}</p>
+                {b.screenshot_path && (
+                  <a href={`${SUPABASE_URL}/storage/v1/object/public/bug-screenshots/${b.screenshot_path}`} target="_blank" rel="noopener noreferrer" className="ac-shot-link">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`${SUPABASE_URL}/storage/v1/object/public/bug-screenshots/${b.screenshot_path}`} alt="Capture d’écran jointe" className="ac-shot-preview" loading="lazy" />
+                  </a>
+                )}
                 <ul className="ac-kv">
                   <li><b>Windows</b><span>{b.windows_version || "non renseigné"}</span></li>
                   {pcRows.map((r) => <li key={r.label}><b>{r.label}</b><span>{r.value}</span></li>)}

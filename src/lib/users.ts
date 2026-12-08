@@ -12,7 +12,7 @@ export async function fetchUsernames(ids: (string | null | undefined)[]): Promis
 
 /** badge -> pourcentage des comptes qui le possèdent */
 export async function getRarity(): Promise<Record<string, number>> {
-  const r = await supabaseFetch<{ badge_id: string; holders: number; total: number }[]>("/rest/v1/rpc/badge_rarity", { method: "POST", body: {}, anon: true });
+  const r = await supabaseFetch<{ badge_id: string; holders: number; total: number }[]>("/rest/v1/rpc/badge_rarity", { method: "POST", body: {}, anon: true, revalidate: 120, tags: ["rarity"] });
   const map: Record<string, number> = {};
   for (const x of r.data ?? []) map[x.badge_id] = x.total > 0 ? (x.holders / x.total) * 100 : 0;
   return map;

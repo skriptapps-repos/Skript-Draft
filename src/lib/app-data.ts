@@ -89,7 +89,7 @@ function cmpVersion(a: string, b: string): number {
 }
 
 const fetchStable = cache(async (): Promise<Changelog[]> => {
-  const r = await rest<Changelog[]>("/changelogs?channel=eq.stable&is_published=eq.true&order=published_at.desc&limit=200", { anon: true });
+  const r = await rest<Changelog[]>("/changelogs?channel=eq.stable&is_published=eq.true&order=published_at.desc&limit=200", { anon: true, revalidate: 60, tags: ["changelogs"] });
   return r.ok && r.data ? r.data : [];
 });
 

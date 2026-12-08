@@ -21,7 +21,7 @@ export const PC_TYPES = [
 export const CPU_BRANDS = opt(["Intel", "AMD", "Apple", "Qualcomm", "Autre"]);
 export const GPU_BRANDS = opt(["NVIDIA", "AMD", "Intel", "Apple", "Autre"]);
 export const STORAGE_TYPES = opt(["SSD", "HDD", "SSHD (hybride)"]);
-export const STORAGE_TECHS = opt(["NVMe (M.2)", "SATA", "PCIe", "USB / externe", "Autre"]);
+export const STORAGE_TECHS = opt(["NVMe (M.2)", "SATA", "UFS", "PCIe", "USB / externe", "Autre"]);
 
 const KEYS = ["type", "cpu_brand", "cpu_model", "ram_size", "ram_speed", "gpu_brand", "gpu_model", "storage_type", "storage_size", "storage_tech"] as const;
 

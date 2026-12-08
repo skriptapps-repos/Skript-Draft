@@ -71,7 +71,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
       <section className="ac-links" aria-label="Accès rapides">
         <Link href="/settings" className="ac-link-card"><b>⚙️ Paramètres</b><span>Pseudo, bio, config PC, badge, mot de passe, thème, notifications</span></Link>
         <Link href="/friends" className="ac-link-card"><b>👥 Mes amis</b><span>Demandes, liste d’amis, confidentialité</span></Link>
-        <Link href="/help" className="ac-link-card"><b>🛟 Forum d’aide</b><span>Poser une question ou aider les autres</span></Link>
+        <Link href="/help" className="ac-link-card"><b>💬 Forum d’aide</b><span>Poser une question ou aider les autres</span></Link>
         <Link href="/bug" className="ac-link-card"><b>🐞 Signaler un bug</b><span>Version, config PC et description</span></Link>
         <Link href="/roadmap" className="ac-link-card"><b>💡 Boîte à idées</b><span>Proposer et voter pour des fonctionnalités</span></Link>
         {isVip && <Link href="/beta" className="ac-link-card vip"><b>🧪 Zone bêta</b><span>Versions bêta et bugs de la bêta</span></Link>}

@@ -112,11 +112,18 @@ main, .site > .foot { width: 100%; max-width: 1080px; margin-inline: auto; }
 }
 .ac-wrap .ac-link-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(124, 58, 237, .2); }
 
-/* bouton Admin de la barre de navigation : toujours animé */
+/* bouton Admin de la barre de navigation : dégradé discret au repos, très fort au survol */
 .top-btn.admin-flow {
+  color: inherit; border-color: color-mix(in srgb, #7c3aed 30%, transparent);
+  background: linear-gradient(90deg, rgba(124, 58, 237, .13), rgba(236, 72, 153, .13), rgba(245, 158, 11, .13), rgba(236, 72, 153, .13), rgba(124, 58, 237, .13));
+  background-size: 300% 100%; animation: ac-flow 7s linear infinite;
+  transition: color .25s, box-shadow .25s, transform .2s, border-color .25s;
+}
+.top-btn.admin-flow:hover, .top-btn.admin-flow:focus-visible {
   color: #fff !important; border-color: transparent;
-  background: linear-gradient(90deg, #7c3aed, #ec4899, #f59e0b, #ec4899, #7c3aed);
-  background-size: 300% 100%; animation: ac-flow 3s linear infinite;
+  background: linear-gradient(90deg, #6d28d9, #ec4899, #f59e0b, #ec4899, #6d28d9);
+  background-size: 300% 100%; animation: ac-flow .9s linear infinite;
+  box-shadow: 0 0 24px rgba(236, 72, 153, .65), 0 0 10px rgba(124, 58, 237, .8); transform: translateY(-1px);
 }
 
 /* ---------- onglet « Bêtas » grisé + notification ---------- */
@@ -142,7 +149,7 @@ button.rb-tab { border: 0; background: transparent; font: inherit; color: inheri
 .ac-select.open .ac-select-btn svg { transform: rotate(180deg); }
 .ac-select.disabled .ac-select-btn { opacity: .55; cursor: not-allowed; }
 .ac-select-list {
-  position: absolute; z-index: 60; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: .3rem; list-style: none;
+  position: fixed; z-index: 1000; margin: 0; padding: .3rem; list-style: none;
   max-height: 260px; overflow-y: auto; border-radius: 12px;
   background: Canvas; color: CanvasText; border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
   box-shadow: 0 14px 36px rgba(0, 0, 0, .22);
@@ -235,4 +242,36 @@ button.rb-tab { border: 0; background: transparent; font: inherit; color: inheri
   .ac-kv li b { min-width: 100%; }
   header.topbar .top-btn { flex: 1 1 auto; text-align: center; }
   .rb-notice { top: 120px; }
+}
+
+/* ---------- mot de passe : les 3 champs sur la même ligne, en haut de la carte ---------- */
+.ac-row-top { align-items: start !important; }
+
+/* ---------- carte « dernière version » : survol fluide, sans clignotement ---------- */
+html .cl-entry.current, html .cl-entry.current:hover {
+  transform: none; will-change: auto; animation: none;
+  background-image: none; background-color: color-mix(in srgb, #16a34a 9%, var(--soft)); border-color: #16a34a;
+  transition: box-shadow .4s ease;
+}
+html[data-mode='dark'] .cl-entry.current, html[data-mode='amoled'] .cl-entry.current,
+html[data-mode='dark'] .cl-entry.current:hover, html[data-mode='amoled'] .cl-entry.current:hover { border-color: #22c55e; }
+html .cl-entry.current:hover { box-shadow: 0 12px 30px color-mix(in srgb, var(--accent) 24%, transparent); }
+.cl-entry.current::before, .cl-entry.current::after { transition: opacity .4s ease; will-change: opacity; }
+
+/* ---------- captures d'écran des bugs ---------- */
+.ac-shot-preview { display: block; max-width: 100%; max-height: 260px; border-radius: 10px; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); object-fit: contain; }
+.ac-shot-msg { font-weight: 600; } .ac-shot-msg.error { color: #dc2626; } .ac-shot-msg.done { color: #16a34a; }
+
+/* ---------- performances ---------- */
+.ac-item-row .bd-mythic { animation-play-state: paused; }
+.ac-item-row:hover .bd-mythic { animation-play-state: running; }
+@media (prefers-reduced-motion: reduce) {
+  .bd-mythic, .top-btn.admin-flow, .tier-mythic, .ac-wrap .btn:hover, .ac-wrap .ac-tab:hover { animation: none !important; }
+  .ac-collapse, .ac-item.hover { transition: none; }
+}
+
+/* ---------- pied de page : sur mobile, centré sur 2 lignes ---------- */
+@media (max-width: 640px) {
+  .foot { flex-direction: column; align-items: center; text-align: center; gap: 8px; }
+  .foot nav { flex-wrap: wrap; justify-content: center; gap: 6px 14px; }
 }
