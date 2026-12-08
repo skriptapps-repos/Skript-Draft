@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 
 const MAX = 5 * 1024 * 1024;
 const TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
@@ -10,10 +10,15 @@ export default function ScreenshotInput() {
   const [path, setPath] = useState("");
   const [msg, setMsg] = useState("");
   const [preview, setPreview] = useState("");
+  const [fileName, setFileName] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   const reset = () => {
+    if (inputRef.current) inputRef.current.value = "";
+    setFileName("");
     setPath("");
     setPreview("");
     setState("idle");
@@ -32,6 +37,7 @@ export default function ScreenshotInput() {
     const key = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim();
     if (!base || !key) { setState("error"); setMsg("Envoi d’images indisponible."); return; }
 
+    setFileName(file.name);
     setState("uploading");
     setMsg("Envoi de la capture…");
     setPath("");
@@ -58,7 +64,12 @@ export default function ScreenshotInput() {
     <div className="ac-field ac-shot-input">
       <span>Capture d’écran (facultatif, 5 Mo max)</span>
       <input type="hidden" name="screenshot_path" value={path} />
-      <input className="ac-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onChange} />
+      <div className="ac-file">
+        <input ref={inputRef} id={inputId} className="ac-sr" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onChange} />
+        <label htmlFor={inputId} className="btn ac-file-btn"><span aria-hidden="true">📎</span> Choisir une image</label>
+        <span className="ac-file-name">{fileName || "Aucun fichier choisi"}</span>
+        {fileName && <button type="button" className="btn ac-btn-danger" onClick={reset}>Retirer</button>}
+      </div>
       {msg && <small className={`ac-shot-msg ${state}`} role="status">{msg}{state === "uploading" ? " Attends la fin avant d’envoyer le rapport." : ""}</small>}
       {preview && state === "done" && (
         // eslint-disable-next-line @next/next/no-img-element

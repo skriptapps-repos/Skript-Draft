@@ -36,6 +36,7 @@ export default function Select({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [pos, setPos] = useState<Pos | null>(null);
+  const [sheet, setSheet] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
@@ -54,10 +55,11 @@ export default function Select({
 
   useEffect(() => {
     if (!open) return;
-    place();
+    if (!sheet) place();
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
       if (btnRef.current?.contains(t) || listRef.current?.contains(t)) return;
+      if ((t as HTMLElement).classList?.contains("ac-sheet-backdrop")) return;
       setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
@@ -68,7 +70,7 @@ export default function Select({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, place]);
+  }, [open, place, sheet]);
 
   const current = options.find((o) => o.value === value);
 
@@ -105,6 +107,7 @@ export default function Select({
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => {
+          setSheet(window.matchMedia("(max-width: 640px)").matches);
           setActive(options.findIndex((o) => o.value === value));
           setOpen((o) => !o);
         }}
@@ -116,31 +119,35 @@ export default function Select({
         </svg>
       </button>
       {open &&
-        pos &&
+        (sheet || pos) &&
         createPortal(
-          <ul
-            ref={listRef}
-            id={listId}
-            role="listbox"
-            className="ac-select-list"
-            style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }}
-          >
-            {options.map((o, i) => (
-              <li
-                key={o.value}
-                role="option"
-                aria-selected={o.value === value}
-                className={`${o.value === value ? "sel" : ""}${i === active ? " act" : ""}`.trim()}
-                onMouseEnter={() => setActive(i)}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  choose(o.value);
-                }}
-              >
-                {o.label}
-              </li>
-            ))}
-          </ul>,
+          <>
+            {sheet && <div className="ac-sheet-backdrop" onClick={() => setOpen(false)} />}
+            <ul
+              ref={listRef}
+              id={listId}
+              role="listbox"
+              className={`ac-select-list${sheet ? " sheet" : ""}`}
+              style={sheet || !pos ? undefined : { left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }}
+            >
+              {options.map((o, i) => (
+                <li
+                  key={o.value}
+                  role="option"
+                  aria-selected={o.value === value}
+                  className={`${o.value === value ? "sel" : ""}${i === active ? " act" : ""}`.trim()}
+                  onMouseEnter={() => setActive(i)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    choose(o.value);
+                  }}
+                  onClick={() => sheet && choose(o.value)}
+                >
+                  {o.label}
+                </li>
+              ))}
+            </ul>
+          </>,
           document.body,
         )}
     </div>

@@ -20,6 +20,9 @@ export default function TabBar({ items, label }) {
   useLayoutEffect(() => {
     const measure = (anim) => {
       const el = host.current?.querySelector(".rb-tab.on");
+      if (el && host.current && host.current.scrollWidth > host.current.clientWidth) {
+        host.current.scrollLeft = el.offsetLeft - (host.current.clientWidth - el.offsetWidth) / 2;
+      }
       setPill(el ? { x: el.offsetLeft, w: el.offsetWidth, anim } : { x: 0, w: 0, anim });
     };
     measure(false);

@@ -18,10 +18,12 @@ export default async function RoadmapPage({ searchParams }: { searchParams: SP }
   const sp = await searchParams;
   const profile = await getCurrentProfile();
 
-  const [ideasRes, votesRes] = await Promise.all([
+  const [ideasRes, votesRes, notesRes] = await Promise.all([
     rest<FeatureRequest[]>("/feature_requests?order=votes_count.desc,created_at.desc&limit=200", { anon: true }),
     profile ? rest<{ feature_id: string; value: number }[]>(`/feature_votes?select=feature_id,value&user_id=eq.${profile.id}`) : Promise.resolve(null),
+    profile ? rest<{ feature_id: string; note: string }[]>("/idea_notes?select=feature_id,note") : Promise.resolve(null),
   ]);
+  const notes: Record<string, string> = Object.fromEntries((notesRes?.data ?? []).map((n) => [n.feature_id, n.note]));
   const ideas = ideasRes.data ?? [];
   const names = await fetchUsernames(ideas.map((i) => i.user_id));
   const myVote: Record<string, number> = {};
@@ -87,6 +89,9 @@ export default async function RoadmapPage({ searchParams }: { searchParams: SP }
                     </div>
                     <h3 style={{ margin: 0 }}>{f.title}</h3>
                     {f.description && <p className="muted" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{f.description}</p>}
+                    {notes[f.id] && (
+                      <p className="ac-note"><b>📝 Note de l’équipe{f.user_id === profile?.id ? " pour toi" : " (visible par l’auteur)"} :</b>{"\n"}{notes[f.id]}</p>
+                    )}
                     {profile && f.user_id !== profile.id && <ReportForm targetType="idea" targetId={f.id} returnTo={`/roadmap#idee-${f.id}`} label="Signaler cette idée" />}
                   </div>
                 </article>

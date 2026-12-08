@@ -31,3 +31,22 @@ export async function getPublicProfile(username: string): Promise<PublicProfile 
   const loose = await rest<PublicProfile[]>(`/profiles_public?${select}&username=ilike.${encodeURIComponent(username.replace(/_/g, "\\_"))}&limit=1`, { anon: true });
   return loose.data?.[0] ?? null;
 }
+
+export interface UserStats {
+  bugs_reported: number;
+  bugs_resolved: number;
+  ideas_proposed: number;
+  ideas_accepted: number;
+  ideas_completed: number;
+  votes_cast: number;
+  hearts_given: number;
+  help_posts: number;
+  help_comments: number;
+  help_solutions: number;
+  news_posted: number;
+}
+
+export async function getUserStats(uid: string): Promise<UserStats | null> {
+  const r = await supabaseFetch<UserStats>("/rest/v1/rpc/user_stats", { method: "POST", body: { uid }, anon: true });
+  return r.ok ? r.data : null;
+}

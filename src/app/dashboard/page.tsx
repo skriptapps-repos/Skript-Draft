@@ -7,7 +7,8 @@ import { applyBetaAction, logoutAction, revokeBetaAction } from "@/app/actions";
 import { banMessage, isBanned } from "@/lib/act";
 import { getCurrentProfile, getCurrentUser, rest } from "@/lib/supabase";
 import { ROLE_LABEL, betaRetryDate, first, fmtDate } from "@/lib/format";
-import { getRarity } from "@/lib/users";
+import StatsGrid from "@/components/StatsGrid";
+import { getRarity, getUserStats } from "@/lib/users";
 
 export const metadata = { title: "Profil" };
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
     );
   }
 
-  const rarity = await getRarity();
+  const [rarity, stats] = await Promise.all([getRarity(), getUserStats(profile.id)]);
   const isVip = profile.role === "beta" || profile.role === "admin";
   const retry = betaRetryDate(profile.beta_rejected_at);
   const canApply = profile.role === "user" && (profile.beta_status === "none" || (profile.beta_status === "rejected" && !retry));
@@ -66,6 +67,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
             <form action={logoutAction}><button type="submit" className="btn">Se déconnecter</button></form>
           </div>
         </div>
+      </section>
+
+      <section className="ac-card">
+        <h2>Mes statistiques</h2>
+        <StatsGrid stats={stats} hideEmpty />
       </section>
 
       <section className="ac-links" aria-label="Accès rapides">

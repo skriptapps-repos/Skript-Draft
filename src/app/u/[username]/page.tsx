@@ -4,13 +4,15 @@ import BadgePill from "@/components/BadgePill";
 import Flash from "@/components/Flash";
 import Pill, { roleTone } from "@/components/Pill";
 import ReportForm from "@/components/ReportForm";
+import StatsGrid from "@/components/StatsGrid";
 import UserLink from "@/components/UserLink";
 import { removeFriendAction, sendFriendRequestAction } from "@/app/actions2";
 import { BADGES } from "@/lib/badges";
 import { getCurrentProfile, rest, supabaseFetch, type Friendship } from "@/lib/supabase";
+import { FEATURE_STATUS_LABEL } from "@/lib/format";
 import { ROLE_LABEL, first, fmtDate } from "@/lib/format";
 import { describePc } from "@/lib/pc";
-import { getBadgesOf, getPublicProfile, getRarity } from "@/lib/users";
+import { getBadgesOf, getPublicProfile, getRarity, getUserStats } from "@/lib/users";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,12 @@ export default async function PublicProfilePage({ params, searchParams }: { para
 
   const me = await getCurrentProfile();
   const isMe = me?.id === target.id;
+
+  const [stats, postedNews, postedIdeas] = await Promise.all([
+    getUserStats(target.id),
+    rest<{ id: string; title: string; slug: string; published_at: string }[]>(`/news?select=id,title,slug,published_at&author_id=eq.${target.id}&is_published=eq.true&order=published_at.desc&limit=10`, { anon: true }),
+    rest<{ id: string; title: string; status: keyof typeof FEATURE_STATUS_LABEL; votes_count: number }[]>(`/feature_requests?select=id,title,status,votes_count&user_id=eq.${target.id}&order=created_at.desc&limit=20`, { anon: true }),
+  ]);
 
   const [rarity, unlocked, hearts, votes, friends, link] = await Promise.all([
     getRarity(),
@@ -94,6 +102,11 @@ export default async function PublicProfilePage({ params, searchParams }: { para
         {!me && <p className="muted small" style={{ marginTop: ".6rem" }}><Link href="/login">Connecte-toi</Link> pour ajouter en ami ou signaler.</p>}
       </section>
 
+      <section className="ac-card">
+        <h2>Statistiques</h2>
+        <StatsGrid stats={stats} />
+      </section>
+
       <div className="ac-grid2">
         <section className="ac-card">
           <h2>Configuration</h2>
@@ -136,6 +149,27 @@ export default async function PublicProfilePage({ params, searchParams }: { para
               {(votes.data ?? []).map((v) => ideaMap[v.feature_id] && (
                 <li key={v.feature_id}><span className={v.value === 1 ? "vote-up" : "vote-down"}>{v.value === 1 ? "▲ Pour" : "▼ Contre"}</span> <Link href={`/roadmap#idee-${v.feature_id}`}>{ideaMap[v.feature_id]}</Link></li>
               ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <div className="ac-grid2">
+        <section className="ac-card">
+          <h2>Idées proposées ({(postedIdeas.data ?? []).length})</h2>
+          {(postedIdeas.data ?? []).length === 0 ? <p className="muted">Aucune idée proposée.</p> : (
+            <ul className="ac-simple">
+              {(postedIdeas.data ?? []).map((i) => (
+                <li key={i.id}><Link href={`/roadmap#idee-${i.id}`}>{i.title}</Link> <span className="muted small">· {FEATURE_STATUS_LABEL[i.status]} · score {i.votes_count > 0 ? `+${i.votes_count}` : i.votes_count}</span></li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="ac-card">
+          <h2>Actus publiées ({(postedNews.data ?? []).length})</h2>
+          {(postedNews.data ?? []).length === 0 ? <p className="muted">Aucune actualité publiée.</p> : (
+            <ul className="ac-simple">
+              {(postedNews.data ?? []).map((n) => <li key={n.id}><Link href={`/news#${n.slug}`}>{n.title}</Link> <span className="muted small">· {fmtDate(n.published_at)}</span></li>)}
             </ul>
           )}
         </section>

@@ -692,3 +692,21 @@ export async function deleteFeatureRequestAction(formData: FormData): Promise<vo
   revalidatePath("/admin");
   return go("/admin?tab=ideas", "ok", "Idée supprimée du fil.");
 }
+
+export async function saveIdeaNoteAction(formData: FormData): Promise<void> {
+  const staff = await requireStaff();
+  const id = str(formData, "feature_id", 50);
+  const note = str(formData, "note", 1000);
+  if (!isUuid(id)) return go("/admin?tab=ideas", "error", "Requête invalide.");
+  const res = note
+    ? await rest(`/idea_notes?on_conflict=feature_id`, {
+        method: "POST",
+        body: { feature_id: id, note, updated_by: staff.id, updated_at: new Date().toISOString() },
+        prefer: "resolution=merge-duplicates,return=minimal",
+      })
+    : await rest(`/idea_notes?feature_id=eq.${id}`, { method: "DELETE", prefer: "return=minimal" });
+  if (!res.ok) return go("/admin?tab=ideas", "error", `Impossible : ${res.error}`);
+  revalidatePath("/roadmap");
+  revalidatePath("/admin");
+  return go("/admin?tab=ideas", "ok", note ? "Note enregistrée : l’auteur de l’idée peut la voir." : "Note supprimée.");
+}

@@ -20,6 +20,7 @@ import {
   unbanUserAction,
   updateBugAction,
   updateChangelogAction,
+  saveIdeaNoteAction,
   updateFeatureStatusAction,
   updateRoleAction,
 } from "@/app/actions";
@@ -492,6 +493,8 @@ async function IdeasTab() {
   const res = await rest<FeatureRequest[]>("/feature_requests?order=votes_count.desc,created_at.desc&limit=300");
   const ideas = res.data ?? [];
   const names = await fetchUsernames(ideas.map((i) => i.user_id));
+  const notesRes = await rest<{ feature_id: string; note: string }[]>("/idea_notes?select=feature_id,note");
+  const notes = Object.fromEntries((notesRes.data ?? []).map((n) => [n.feature_id, n.note]));
   return (
     <section className="ac-card">
       <h2>Idées de la communauté ({ideas.length})</h2>
@@ -513,6 +516,14 @@ async function IdeasTab() {
                   <Select name="status" defaultValue={f.status} options={[{ value: "under_review", label: "À l’étude" }, { value: "planned", label: "Planifié" }, { value: "in_progress", label: "En cours" }, { value: "completed", label: "Terminé" }, { value: "declined", label: "Refusé" }]} />
                 </div>
                 <button type="submit" className="btn">Mettre à jour</button>
+              </form>
+              <form action={saveIdeaNoteAction} className="ac-form">
+                <input type="hidden" name="feature_id" value={f.id} />
+                <label className="ac-field">
+                  <span>📝 Note pour l’auteur de l’idée (visible par lui seul, vide = supprimer)</span>
+                  <textarea className="ac-input" name="note" defaultValue={notes[f.id] ?? ""} maxLength={1000} style={{ minHeight: 70 }} />
+                </label>
+                <div><button type="submit" className="btn">Enregistrer la note</button></div>
               </form>
               <form action={deleteFeatureRequestAction}><input type="hidden" name="id" value={f.id} /><button type="submit" className="btn ac-btn-danger">Supprimer du fil</button></form>
             </article>
