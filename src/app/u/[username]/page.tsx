@@ -80,6 +80,7 @@ export default async function PublicProfilePage({ params, searchParams }: { para
           </div>
           <div className="ac-actions">
             {isMe && <Link className="btn btn-primary" href="/settings">Modifier mon profil</Link>}
+            {me?.role === "admin" && <Link className="btn btn-primary" href={`/admin?tab=members&user=${target.id}`}>Gérer le compte</Link>}
             {me && !isMe && !rel && (
               <form action={sendFriendRequestAction}>
                 <input type="hidden" name="target_id" value={target.id} />

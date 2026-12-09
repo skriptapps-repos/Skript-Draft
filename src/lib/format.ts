@@ -77,3 +77,22 @@ export const REPORT_TARGET_LABEL = {
   help_post: "Sujet du forum",
   help_comment: "Commentaire du forum",
 } as const;
+
+export const BAN_REASONS = [
+  { value: "spam", label: "Spam ou publicité" },
+  { value: "harassment", label: "Harcèlement, insultes" },
+  { value: "inappropriate", label: "Contenu inapproprié" },
+  { value: "impersonation", label: "Usurpation d’identité" },
+  { value: "dangerous", label: "Contenu dangereux ou illégal" },
+  { value: "cheating", label: "Abus ou triche" },
+  { value: "multi_account", label: "Comptes multiples" },
+  { value: "other", label: "Autre (description obligatoire)" },
+] as const;
+
+export const BAN_UNITS = [
+  { value: "hours", label: "Heures" },
+  { value: "days", label: "Jours" },
+  { value: "weeks", label: "Semaines" },
+  { value: "months", label: "Mois" },
+  { value: "years", label: "Années" },
+] as const;

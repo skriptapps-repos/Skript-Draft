@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import BadgePill from "@/components/BadgePill";
+import BanForm from "@/components/BanForm";
+import PcConfigFields from "@/components/PcConfigFields";
 import Flash from "@/components/Flash";
 import Pill, { bugTone, featureTone, roleTone, severityTone } from "@/components/Pill";
 import Select from "@/components/Select";
 import UserLink from "@/components/UserLink";
 import {
-  banUserAction,
+  adminUpdateProfileAction,
   createChangelogAction,
   createNewsAction,
   deleteAccountAction,
@@ -14,6 +16,8 @@ import {
   deleteChangelogAction,
   deleteFeatureRequestAction,
   deleteNewsAction,
+  handleAppealAction,
+  togglePinIdeaAction,
   updateNewsAction,
   reviewBetaApplicationAction,
   setBadgesAction,
@@ -32,6 +36,8 @@ import {
   getCurrentProfile,
   rest,
   supabaseCount,
+  type Ban,
+  type BanAppeal,
   type BugReport,
   type Changelog,
   type FeatureRequest,
@@ -63,6 +69,7 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 
 const ALL_TABS = [
   ["members", "Membres & candidatures", "admin"],
+  ["bans", "Bannissements", "admin"],
   ["changelogs", "Changelogs", "admin"],
   ["news", "Actualités", "admin"],
   ["bugs", "Bugs", "staff"],
@@ -114,6 +121,7 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
       </nav>
 
       {tab === "members" && <MembersTab me={me} q={first(sp.q)} roleFilter={first(sp.role)} userId={first(sp.user)} />}
+      {tab === "bans" && <BansTab />}
       {tab === "changelogs" && <ChangelogsTab />}
       {tab === "news" && <NewsTab />}
       {tab === "bugs" && <BugsTab />}
@@ -211,27 +219,33 @@ async function MembersTab({ me, q, roleFilter, userId }: { me: Profile; q: strin
 }
 
 async function ManagePanel({ me, target }: { me: Profile; target: Profile }) {
-  const [refused, grants] = await Promise.all([
-    checkCanManage(me, target.id),
-    rest<{ badge_id: string; status: string }[]>(`/user_badges?user_id=eq.${target.id}&select=badge_id,status`),
+  const isSelf = me.id === target.id;
+  const locked = target.role === "admin" && !isSelf; // le compte d'un autre administrateur n'est jamais modifiable ici
+  const [grants, protectedMsg] = await Promise.all([
+    locked ? Promise.resolve(null) : rest<{ badge_id: string; status: string }[]>(`/user_badges?user_id=eq.${target.id}&select=badge_id,status`),
+    locked || isSelf ? Promise.resolve(null) : checkCanManage(me, target.id, "delete"),
   ]);
   const state: Record<string, string> = {};
-  for (const g of grants.data ?? []) state[g.badge_id] = g.status;
+  for (const g of grants?.data ?? []) state[g.badge_id] = g.status;
   const banned = isBanned(target);
+  const canSanction = !locked && !isSelf && !protectedMsg;
+  const back = `/admin?tab=members&user=${target.id}`;
 
   return (
     <section className="ac-card vip" id="manage">
       <div className="ac-meta">
-        <h2 style={{ margin: 0 }}>Gérer : {target.username}</h2>
+        <h2 style={{ margin: 0 }}>Gérer : {target.username}{isSelf ? " (toi)" : ""}</h2>
         <Pill tone={roleTone[target.role]}>{ROLE_LABEL[target.role]}</Pill>
         {banned && <Pill tone="err">{target.ban_permanent ? "Banni définitivement" : `Banni jusqu’au ${fmtDateTime(target.banned_until)}`}</Pill>}
         {target.username && <Link href={`/u/${encodeURIComponent(target.username)}`} className="ac-underline">Voir le profil</Link>}
         <Link href="/admin?tab=members" className="muted small">Fermer</Link>
       </div>
       <p className="muted small">{target.email} · inscrit le {fmtDate(target.created_at)}</p>
-      {refused && <p className="ac-alert err" role="status">{refused} Seuls les badges peuvent être modifiés.</p>}
 
-      {!refused && (
+      {locked && <p className="ac-alert err" role="status">🔒 Compte d’un autre administrateur : aucune modification n’est possible depuis le panneau (chaque administrateur gère son propre compte).</p>}
+      {protectedMsg && <p className="ac-alert err" role="status">{protectedMsg} Seuls le profil et les badges peuvent être modifiés.</p>}
+
+      {!locked && !isSelf && !protectedMsg && (
         <form action={updateRoleAction} className="ac-form row">
           <input type="hidden" name="user_id" value={target.id} />
           <div className="ac-field">
@@ -242,37 +256,47 @@ async function ManagePanel({ me, target }: { me: Profile; target: Profile }) {
         </form>
       )}
 
-      <details className="ac-edit" open>
-        <summary>Badges (bloquer, débloquer, accorder)</summary>
-        <form action={setBadgesAction} className="ac-form" style={{ marginTop: ".6rem" }}>
-          <input type="hidden" name="user_id" value={target.id} />
-          <p className="muted small">Auto : selon les conditions du badge · Accordé : débloqué par un admin · Bloqué : impossible à obtenir. Les admins ont tous les badges par défaut.</p>
-          <div className="ac-badge-admin">
-            {BADGES.map((b) => (
-              <div key={b.id} className="ac-field">
-                <span>{b.emoji} {b.label}</span>
-                <Select name={`badge_${b.id}`} defaultValue={state[b.id] ?? "auto"} options={[{ value: "auto", label: "Auto" }, { value: "granted", label: "Accordé" }, { value: "blocked", label: "Bloqué" }]} />
-              </div>
-            ))}
-          </div>
-          <div><button type="submit" className="btn btn-primary">Enregistrer les badges</button></div>
-        </form>
-      </details>
+      {!locked && (
+        <details className="ac-edit">
+          <summary>Modifier le profil (pseudo, bio, infos)</summary>
+          <form action={adminUpdateProfileAction} className="ac-form" style={{ marginTop: ".6rem" }}>
+            <input type="hidden" name="user_id" value={target.id} />
+            <div className="ac-row-split">
+              <label className="ac-field"><span>Pseudo</span><input className="ac-input" name="username" defaultValue={target.username ?? ""} minLength={3} maxLength={24} required /></label>
+              <label className="ac-field"><span>Version de Windows</span><input className="ac-input" name="windows_version" defaultValue={target.windows_version ?? ""} maxLength={120} /></label>
+            </div>
+            <label className="ac-field"><span>Bio</span><textarea className="ac-input" name="bio" defaultValue={target.bio ?? ""} maxLength={500} style={{ minHeight: 80 }} /></label>
+            <PcConfigFields value={target.pc_config} />
+            <div><button type="submit" className="btn btn-primary">Enregistrer le profil</button></div>
+          </form>
+        </details>
+      )}
 
-      {!refused && (
+      {!locked && (
+        <details className="ac-edit">
+          <summary>Badges (bloquer, débloquer, accorder)</summary>
+          <form action={setBadgesAction} className="ac-form" style={{ marginTop: ".6rem" }}>
+            <input type="hidden" name="user_id" value={target.id} />
+            <p className="muted small">Auto : selon les conditions du badge · Accordé : débloqué par un admin · Bloqué : impossible à obtenir. Les admins ont tous les badges par défaut.</p>
+            <div className="ac-badge-admin">
+              {BADGES.map((b) => (
+                <div key={b.id} className="ac-field">
+                  <span>{b.emoji} {b.label}</span>
+                  <Select name={`badge_${b.id}`} defaultValue={state[b.id] ?? "auto"} options={[{ value: "auto", label: "Auto" }, { value: "granted", label: "Accordé" }, { value: "blocked", label: "Bloqué" }]} />
+                </div>
+              ))}
+            </div>
+            <div><button type="submit" className="btn btn-primary">Enregistrer les badges</button></div>
+          </form>
+        </details>
+      )}
+
+      {canSanction && (
         <>
           <details className="ac-edit">
-            <summary>{banned ? "Modifier / lever le bannissement" : "Bannir ce compte"}</summary>
-            <form action={banUserAction} className="ac-form" style={{ marginTop: ".6rem" }}>
-              <input type="hidden" name="user_id" value={target.id} />
-              <div className="ac-row-split">
-                <label className="ac-field"><span>Durée</span><input className="ac-input" type="number" name="amount" min={1} max={1000} defaultValue={7} /></label>
-                <div className="ac-field"><span>Unité</span><Select name="unit" defaultValue="days" options={[{ value: "hours", label: "Heures" }, { value: "days", label: "Jours" }, { value: "weeks", label: "Semaines" }, { value: "months", label: "Mois" }, { value: "years", label: "Années" }]} /></div>
-              </div>
-              <label className="ac-check"><input type="checkbox" name="permanent" /> Bannissement définitif (ignore la durée)</label>
-              <label className="ac-field"><span>Motif (visible par le membre)</span><input className="ac-input" name="reason" maxLength={300} /></label>
-              <div><button type="submit" className="btn ac-btn-danger">{banned ? "Appliquer ce nouveau bannissement" : "Bannir"}</button></div>
-            </form>
+            <summary>{banned ? "Bannissement en cours : nouvelle sanction ou levée" : "Bannir ce compte"}</summary>
+            {banned && target.ban_reason && <p className="muted small" style={{ marginTop: ".5rem" }}>Motif actuel : {target.ban_reason}</p>}
+            <BanForm userId={target.id} returnTo={back} />
             {banned && (
               <form action={unbanUserAction} style={{ marginTop: ".5rem" }}>
                 <input type="hidden" name="user_id" value={target.id} />
@@ -490,7 +514,7 @@ async function BugsTab() {
 // Idées
 // ---------------------------------------------------------------------------
 async function IdeasTab() {
-  const res = await rest<FeatureRequest[]>("/feature_requests?order=votes_count.desc,created_at.desc&limit=300");
+  const res = await rest<FeatureRequest[]>("/feature_requests?order=pinned_at.desc.nullslast,votes_count.desc,created_at.desc&limit=300");
   const ideas = res.data ?? [];
   const names = await fetchUsernames(ideas.map((i) => i.user_id));
   const notesRes = await rest<{ feature_id: string; note: string }[]>("/idea_notes?select=feature_id,note");
@@ -503,6 +527,7 @@ async function IdeasTab() {
           {ideas.map((f) => (
             <article key={f.id} className="ac-item">
               <div className="ac-meta">
+                {f.pinned_at && <Pill tone="violet">📌 Épinglée</Pill>}
                 <Pill tone={featureTone[f.status]}>{FEATURE_STATUS_LABEL[f.status]}</Pill>
                 <b>▲ {f.votes_up} · ▼ {f.votes_down}</b>
                 <UserLink username={names[f.user_id]} />
@@ -516,6 +541,11 @@ async function IdeasTab() {
                   <Select name="status" defaultValue={f.status} options={[{ value: "under_review", label: "À l’étude" }, { value: "planned", label: "Planifié" }, { value: "in_progress", label: "En cours" }, { value: "completed", label: "Terminé" }, { value: "declined", label: "Refusé" }]} />
                 </div>
                 <button type="submit" className="btn">Mettre à jour</button>
+              </form>
+              <form action={togglePinIdeaAction}>
+                <input type="hidden" name="id" value={f.id} />
+                <input type="hidden" name="pin" value={f.pinned_at ? "0" : "1"} />
+                <button type="submit" className="btn">{f.pinned_at ? "📌 Désépingler" : "📌 Épingler en haut du fil"}</button>
               </form>
               <form action={saveIdeaNoteAction} className="ac-form">
                 <input type="hidden" name="feature_id" value={f.id} />
@@ -585,7 +615,7 @@ async function ReportsTab({ isAdmin }: { isAdmin: boolean }) {
                       {r.snapshot && <p className="ac-quote">{r.snapshot}</p>}
                       <div className="ac-actions">
                         {link && <Link className="btn" href={link}>Voir le contenu</Link>}
-                        {isAdmin && r.target_user_id && <Link className="btn ac-btn-danger" href={`/admin?tab=members&user=${r.target_user_id}`}>Bannir / gérer le compte</Link>}
+                        {isAdmin && r.target_user_id && <Link className="btn" href={`/admin?tab=members&user=${r.target_user_id}`}>Gérer le compte</Link>}
                         {(r.target_type === "idea" || r.target_type === "help_post" || r.target_type === "help_comment") && (
                           <form action={deleteReportedContentAction}><input type="hidden" name="id" value={r.id} /><button type="submit" className="btn ac-btn-danger">Supprimer le contenu</button></form>
                         )}
@@ -598,6 +628,12 @@ async function ReportsTab({ isAdmin }: { isAdmin: boolean }) {
                           <form action={updateReportAction}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="open" /><button type="submit" className="btn">Rouvrir</button></form>
                         )}
                       </div>
+                      {r.target_user_id && (
+                        <details className="ac-revoke">
+                          <summary>Sanctionner : bannir ce compte</summary>
+                          <BanForm userId={r.target_user_id} moderator={!isAdmin} returnTo="/admin?tab=reports" />
+                        </details>
+                      )}
                     </article>
                   );
                 })}
@@ -640,5 +676,109 @@ async function HelpTab() {
         </div>
       )}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bannissements et contestations
+// ---------------------------------------------------------------------------
+function BanDetails({ ban, names, fallbackReason }: { ban: Ban | undefined; names: Record<string, string>; fallbackReason?: string | null }) {
+  if (!ban) return <p className="muted small">Aucun détail enregistré (bannissement fait hors du site){fallbackReason ? ` · motif : ${fallbackReason}` : ""}.</p>;
+  return (
+    <div className="ac-ban-details">
+      <p><b>Banni par</b> {ban.banned_by ? <UserLink username={names[ban.banned_by]} /> : "—"} <b>le</b> {fmtDateTimeSec(ban.created_at)}</p>
+      <p><b>Raison :</b> {ban.reason}</p>
+      <p><b>Durée :</b> {ban.permanent ? "Définitif" : `jusqu’au ${fmtDateTimeSec(ban.banned_until)}`}</p>
+      {ban.description && <p className="ac-quote">{ban.description}</p>}
+      {ban.screenshots.length > 0 && (
+        <div className="ac-evidence-grid">
+          {ban.screenshots.map((p) => (
+            <a key={p} href={`${SUPABASE_URL}/storage/v1/object/public/ban-evidence/${p}`} target="_blank" rel="noopener noreferrer">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`${SUPABASE_URL}/storage/v1/object/public/ban-evidence/${p}`} alt="Preuve" className="ac-shot-preview" loading="lazy" />
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+async function BansTab() {
+  const nowIso = encodeURIComponent(new Date().toISOString());
+  const [profilesRes, bansRes, appealsRes] = await Promise.all([
+    rest<Profile[]>(`/profiles?select=*&or=(ban_permanent.eq.true,banned_until.gt.${nowIso})&limit=500`),
+    rest<Ban[]>("/bans?select=*&order=created_at.desc&limit=1000"),
+    rest<BanAppeal[]>("/ban_appeals?select=*&order=created_at.desc&limit=200"),
+  ]);
+  const banned = profilesRes.data ?? [];
+  const bans = bansRes.data ?? [];
+  const appeals = appealsRes.data ?? [];
+  const names = await fetchUsernames([...banned.map((p) => p.id), ...bans.flatMap((b) => [b.banned_by, b.user_id]), ...appeals.flatMap((a) => [a.user_id, a.handled_by])]);
+  const banById = Object.fromEntries(bans.map((b) => [b.id, b]));
+  const activeBanOf = (uid: string) => bans.find((b) => b.user_id === uid && !b.lifted_at);
+
+  const open = appeals.filter((a) => a.status === "open");
+  const done = appeals.filter((a) => a.status !== "open").slice(0, 20);
+
+  return (
+    <>
+      <section className="ac-card vip">
+        <h2>Contestations en attente ({open.length})</h2>
+        {open.length === 0 ? <p className="muted">Aucune contestation à examiner.</p> : (
+          <div className="ac-list">
+            {open.map((a) => (
+              <article key={a.id} className="ac-item hot">
+                <div className="ac-meta"><UserLink username={names[a.user_id]} /><span>{fmtDateTimeSec(a.created_at)}</span></div>
+                <p className="ac-quote">{a.message}</p>
+                <BanDetails ban={a.ban_id ? banById[a.ban_id] : activeBanOf(a.user_id)} names={names} />
+                <div className="ac-actions">
+                  <form action={handleAppealAction}><input type="hidden" name="id" value={a.id} /><input type="hidden" name="decision" value="accept" /><button type="submit" className="btn btn-primary">Accepter et débannir</button></form>
+                  <form action={handleAppealAction}><input type="hidden" name="id" value={a.id} /><input type="hidden" name="decision" value="reject" /><button type="submit" className="btn ac-btn-danger">Refuser</button></form>
+                  <Link className="btn" href={`/admin?tab=members&user=${a.user_id}`}>Gérer le compte</Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="ac-card">
+        <h2>Comptes bannis ({banned.length})</h2>
+        {banned.length === 0 ? <p className="muted">Aucun compte banni.</p> : (
+          <div className="ac-list">
+            {banned.map((p) => (
+              <article key={p.id} className="ac-item">
+                <div className="ac-meta"><UserLink username={p.username} /><span>{p.email}</span><Pill tone="err">{p.ban_permanent ? "Définitif" : `Jusqu’au ${fmtDateTime(p.banned_until)}`}</Pill></div>
+                <BanDetails ban={activeBanOf(p.id)} names={names} fallbackReason={p.ban_reason} />
+                <div className="ac-actions">
+                  <Link className="btn" href={`/admin?tab=members&user=${p.id}`}>Gérer le compte</Link>
+                  <form action={unbanUserAction}><input type="hidden" name="user_id" value={p.id} /><input type="hidden" name="return_to" value="/admin?tab=bans" /><button type="submit" className="btn btn-primary">Débannir</button></form>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {done.length > 0 && (
+        <section className="ac-card">
+          <h2>Contestations traitées</h2>
+          <div className="ac-list">
+            {done.map((a) => (
+              <article key={a.id} className="ac-item">
+                <div className="ac-meta">
+                  <Pill tone={a.status === "accepted" ? "ok" : "err"}>{a.status === "accepted" ? "Acceptée" : "Refusée"}</Pill>
+                  <UserLink username={names[a.user_id]} />
+                  <span>{fmtDateTimeSec(a.created_at)}</span>
+                  {a.handled_by && <span>traitée par <UserLink username={names[a.handled_by]} /> le {fmtDateTimeSec(a.handled_at)}</span>}
+                </div>
+                <p className="ac-quote">{a.message}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
   );
 }

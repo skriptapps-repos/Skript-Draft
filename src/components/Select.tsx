@@ -16,7 +16,8 @@ interface Pos {
 }
 
 // Menu déroulant au style du site (remplace le <select> natif).
-// La liste est affichée dans <body> (portail) : elle passe toujours au premier plan, jamais coupée ni masquée.
+// La liste est affichée dans <body> (portail) : toujours au premier plan, avec une animation de glissement
+// (vers le bas ou vers le haut sur ordinateur, feuille qui monte du bas de l'écran sur mobile).
 export default function Select({
   name,
   options,
@@ -34,6 +35,8 @@ export default function Select({
 }) {
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [active, setActive] = useState(-1);
   const [pos, setPos] = useState<Pos | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -52,6 +55,22 @@ export default function Select({
         : { left: r.left, width: r.width, top: r.bottom + 6, maxH: Math.min(260, below - 16) },
     );
   }, []);
+
+  // montage / démontage différé : laisse jouer l'animation de fermeture
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      setClosing(false);
+      return;
+    }
+    if (!mounted) return;
+    setClosing(true);
+    const t = setTimeout(() => {
+      setMounted(false);
+      setClosing(false);
+    }, sheet ? 280 : 180);
+    return () => clearTimeout(t);
+  }, [open, mounted, sheet]);
 
   useEffect(() => {
     if (!open) return;
@@ -95,6 +114,8 @@ export default function Select({
     }
   };
 
+  const up = pos?.bottom !== undefined;
+
   return (
     <div className={`ac-select${open ? " open" : ""}${disabled ? " disabled" : ""} ${className}`.trim()}>
       <input type="hidden" name={name} value={value} />
@@ -118,16 +139,16 @@ export default function Select({
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
-      {open &&
+      {mounted &&
         (sheet || pos) &&
         createPortal(
           <>
-            {sheet && <div className="ac-sheet-backdrop" onClick={() => setOpen(false)} />}
+            {sheet && <div className={`ac-sheet-backdrop${closing ? " closing" : ""}`} onClick={() => setOpen(false)} />}
             <ul
               ref={listRef}
               id={listId}
               role="listbox"
-              className={`ac-select-list${sheet ? " sheet" : ""}`}
+              className={`ac-select-list${sheet ? " sheet" : up ? " up" : ""}${closing ? " closing" : ""}`}
               style={sheet || !pos ? undefined : { left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }}
             >
               {options.map((o, i) => (

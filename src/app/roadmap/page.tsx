@@ -19,7 +19,7 @@ export default async function RoadmapPage({ searchParams }: { searchParams: SP }
   const profile = await getCurrentProfile();
 
   const [ideasRes, votesRes, notesRes] = await Promise.all([
-    rest<FeatureRequest[]>("/feature_requests?order=votes_count.desc,created_at.desc&limit=200", { anon: true }),
+    rest<FeatureRequest[]>("/feature_requests?order=pinned_at.desc.nullslast,votes_count.desc,created_at.desc&limit=200", { anon: true }),
     profile ? rest<{ feature_id: string; value: number }[]>(`/feature_votes?select=feature_id,value&user_id=eq.${profile.id}`) : Promise.resolve(null),
     profile ? rest<{ feature_id: string; note: string }[]>("/idea_notes?select=feature_id,note") : Promise.resolve(null),
   ]);
@@ -82,6 +82,7 @@ export default async function RoadmapPage({ searchParams }: { searchParams: SP }
                   </div>
                   <div className="grow">
                     <div className="ac-meta">
+                      {f.pinned_at && <Pill tone="violet">📌 Épinglée</Pill>}
                       <Pill tone={featureTone[f.status]}>{FEATURE_STATUS_LABEL[f.status]}</Pill>
                       <span>Score : {f.votes_count > 0 ? `+${f.votes_count}` : f.votes_count}</span>
                       <span>par <UserLink username={names[f.user_id]} /></span>

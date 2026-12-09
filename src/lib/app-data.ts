@@ -141,3 +141,15 @@ export async function getBetaVersions(): Promise<string[]> {
   const r = await rest<{ version: string }[]>("/changelogs?select=version&channel=eq.beta&is_published=eq.true&order=published_at.desc&limit=100");
   return r.ok && r.data ? Array.from(new Set(r.data.map((x) => x.version))) : [];
 }
+
+/** Numéro de version stable qui remplace une bêta (même numéro ou supérieur), ou null. Ex. : bêta « 1.4.0 » et stable « 1.4.0 » publiée. */
+export function betaSupersededBy(betaVersion: string, stableVersions: string[]): string | null {
+  const base = /^\d+(?:\.\d+)*/.exec(betaVersion.trim().replace(/^v/i, ""))?.[0];
+  if (!base) return null;
+  const matches = stableVersions.filter((v) => {
+    const sb = /^\d+(?:\.\d+)*/.exec(v.trim())?.[0];
+    return !!sb && cmpVersion(sb, base) >= 0;
+  });
+  if (matches.length === 0) return null;
+  return matches.find((v) => cmpVersion(v.replace(/[^\d.].*$/, ""), base) === 0) ?? matches[matches.length - 1];
+}

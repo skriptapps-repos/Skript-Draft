@@ -5,7 +5,7 @@ import Flash from "@/components/Flash";
 import Pill from "@/components/Pill";
 import TextBlock from "@/components/TextBlock";
 import { revokeBetaAction } from "@/app/actions";
-import { getBetaVersions } from "@/lib/app-data";
+import { betaSupersededBy, getBetaVersions, getPublicVersions } from "@/lib/app-data";
 import { getCurrentProfile, rest, type Changelog } from "@/lib/supabase";
 import { RELEASE_TYPE_LABEL, first, fmtDate } from "@/lib/format";
 
@@ -22,9 +22,10 @@ export default async function BetaPage({ searchParams }: { searchParams: SP }) {
     redirect("/dashboard?error=" + encodeURIComponent("La zone bêta est réservée aux bêta-testeurs. Postule depuis ton profil."));
   }
 
-  const [res, versions] = await Promise.all([
+  const [res, versions, stableVersions] = await Promise.all([
     rest<Changelog[]>("/changelogs?channel=eq.beta&is_published=eq.true&order=published_at.desc&limit=30"),
     getBetaVersions(),
+    getPublicVersions(),
   ]);
   const items = res.data ?? [];
 
@@ -43,17 +44,28 @@ export default async function BetaPage({ searchParams }: { searchParams: SP }) {
         <h2>Versions bêta</h2>
         {items.length === 0 ? <p className="muted">Aucune version bêta publiée pour l’instant.</p> : (
           <div className="ac-list">
-            {items.map((v) => (
-              <article key={v.id} className="ac-item">
+            {items.map((v) => {
+              const supersededBy = betaSupersededBy(v.version, stableVersions);
+              return (
+              <article key={v.id} className={`ac-item${supersededBy ? " outdated" : ""}`}>
                 <div className="ac-meta"><Pill tone="violet">v{v.version}</Pill><Pill>{RELEASE_TYPE_LABEL[v.release_type]}</Pill><span>{fmtDate(v.published_at)}</span></div>
                 <h3>{v.title}</h3>
+                {supersededBy && (
+                  <p className="ac-warn strong" role="alert">
+                    🚫 La version stable {supersededBy} est sortie, alors que cette bêta n’est pas stable : son téléchargement n’est pas recommandé. Passe plutôt sur la version stable.
+                  </p>
+                )}
+                <p className="ac-warn" role="note">
+                  ⚠️ Version non stable, téléchargement non recommandé si vous avez des fichiers importants : une perte de données peut arriver sur une version bêta.
+                </p>
                 <TextBlock text={v.content} />
                 <div className="ac-actions">
                   {v.download_url && <a className="btn btn-primary" href={v.download_url} rel="noopener noreferrer">Installateur (setup)</a>}
                   {v.portable_url && <a className="btn" href={v.portable_url} rel="noopener noreferrer">Version portable</a>}
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

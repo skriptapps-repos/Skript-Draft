@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Rafraîchit la session Supabase (cookies sb-access-token / sb-refresh-token) avant le rendu des pages.
-// Un Server Component ne peut pas écrire de cookies : sans ce fichier, le refresh token (à usage unique)
-// serait consommé sans jamais être enregistré.
+// 1) Rafraîchit la session Supabase (cookies sb-access-token / sb-refresh-token) avant le rendu des pages.
+//    Un Server Component ne peut pas écrire de cookies : sans ce fichier, le refresh token (à usage unique)
+//    serait consommé sans jamais être enregistré.
+// 2) Transmet le chemin demandé (x-pathname) au layout, qui en a besoin pour l'écran de bannissement.
 function cleanUrl(raw: string): string {
   try {
     return new URL(raw.trim().replace(/^["']|["']$/g, "")).origin;
@@ -25,11 +26,17 @@ function isFresh(token: string): boolean {
   }
 }
 
+function forward(req: NextRequest): Headers {
+  const h = new Headers(req.headers);
+  h.set("x-pathname", req.nextUrl.pathname);
+  return h;
+}
+
 export async function middleware(req: NextRequest) {
   const access = req.cookies.get(ACCESS)?.value;
   const refresh = req.cookies.get(REFRESH)?.value;
-  if (!refresh || !URL_ || !ANON) return NextResponse.next();
-  if (access && isFresh(access)) return NextResponse.next();
+  if (!refresh || !URL_ || !ANON) return NextResponse.next({ request: { headers: forward(req) } });
+  if (access && isFresh(access)) return NextResponse.next({ request: { headers: forward(req) } });
 
   const base = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/" };
 
@@ -46,7 +53,7 @@ export async function middleware(req: NextRequest) {
     // La suite du rendu voit les nouveaux cookies...
     req.cookies.set(ACCESS, j.access_token);
     req.cookies.set(REFRESH, j.refresh_token);
-    const res = NextResponse.next({ request: { headers: req.headers } });
+    const res = NextResponse.next({ request: { headers: forward(req) } });
     // ...et le navigateur les enregistre.
     res.cookies.set(ACCESS, j.access_token, { ...base, maxAge: Math.max(60, j.expires_in ?? 3600) });
     res.cookies.set(REFRESH, j.refresh_token, { ...base, maxAge: 60 * 60 * 24 * 30 });
@@ -54,7 +61,7 @@ export async function middleware(req: NextRequest) {
   } catch {
     req.cookies.delete(ACCESS);
     req.cookies.delete(REFRESH);
-    const res = NextResponse.next({ request: { headers: req.headers } });
+    const res = NextResponse.next({ request: { headers: forward(req) } });
     res.cookies.delete(ACCESS);
     res.cookies.delete(REFRESH);
     return res;

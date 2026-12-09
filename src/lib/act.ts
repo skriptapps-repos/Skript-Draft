@@ -76,9 +76,13 @@ export function mailWarning(mail: { ok: boolean; error?: string }): string {
   return /403|verify a domain/i.test(mail.error ?? "") ? " (e-mail non envoyé : domaine non vérifié chez Resend)" : " (e-mail non envoyé)";
 }
 
-/** Un admin peut-il agir (rôle, bannissement, suppression) sur ce compte ? Retourne un message d'erreur ou null. */
-export async function checkCanManage(actor: Profile, targetId: string): Promise<string | null> {
-  if (targetId === actor.id) return "Tu ne peux pas effectuer cette action sur ton propre compte.";
+/**
+ * Un administrateur peut-il agir sur ce compte ? Retourne un message d'erreur, ou null si c'est permis.
+ * - modification d'un autre administrateur : jamais (chacun gère son propre compte)
+ * - rôle / bannissement / suppression : jamais sur soi-même ; comptes protégés (badges Administrateur, Fondateur, Co-fondateur) : fondateur requis
+ */
+export async function checkCanManage(actor: Profile, targetId: string, kind: "edit" | "role" | "ban" | "delete"): Promise<string | null> {
+  if (targetId === actor.id) return kind === "edit" ? null : "Tu ne peux pas effectuer cette action sur ton propre compte.";
   const [t, grants, mine] = await Promise.all([
     rest<Profile[]>(`/profiles?id=eq.${targetId}&select=role,badge_title`),
     rest<{ badge_id: string }[]>(`/user_badges?user_id=eq.${targetId}&status=eq.granted&select=badge_id`),
@@ -86,11 +90,10 @@ export async function checkCanManage(actor: Profile, targetId: string): Promise<
   ]);
   const target = t.data?.[0];
   if (!target) return "Compte introuvable.";
+  if (target.role === "admin") return "Le compte d’un autre administrateur ne peut pas être modifié depuis le panneau : chacun gère son propre compte.";
+  if (kind === "edit") return null;
   const protectedTarget =
-    target.role === "admin" ||
-    PROTECTED_BADGES.includes(target.badge_title ?? "") ||
-    (grants.data ?? []).some((g) => g.badge_id === "founder" || g.badge_id === "cofounder");
-  const actorIsFounder = (mine.data ?? []).length > 0;
-  if (protectedTarget && !actorIsFounder) return "Ce compte est protégé (administrateur, Fondateur ou Co-fondateur) : seul un fondateur peut le modifier.";
+    PROTECTED_BADGES.includes(target.badge_title ?? "") || (grants.data ?? []).some((g) => g.badge_id === "founder" || g.badge_id === "cofounder");
+  if (protectedTarget && (mine.data ?? []).length === 0) return "Ce compte est protégé (badge Administrateur, Fondateur ou Co-fondateur) : seul un fondateur peut le modifier.";
   return null;
 }

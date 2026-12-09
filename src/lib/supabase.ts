@@ -117,6 +117,7 @@ export interface FeatureRequest {
   votes_count: number;
   votes_up: number;
   votes_down: number;
+  pinned_at: string | null;
   created_at: string;
 }
 
@@ -152,6 +153,31 @@ export interface Report {
   status: "open" | "dismissed" | "actioned";
   handled_by: string | null;
   created_at: string;
+}
+
+export interface Ban {
+  id: string;
+  user_id: string;
+  banned_by: string | null;
+  reason: string;
+  description: string | null;
+  screenshots: string[];
+  permanent: boolean;
+  banned_until: string | null;
+  created_at: string;
+  lifted_at: string | null;
+  lifted_by: string | null;
+}
+
+export interface BanAppeal {
+  id: string;
+  user_id: string;
+  ban_id: string | null;
+  message: string;
+  status: "open" | "accepted" | "rejected";
+  created_at: string;
+  handled_by: string | null;
+  handled_at: string | null;
 }
 
 export interface Friendship {

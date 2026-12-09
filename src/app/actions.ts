@@ -15,7 +15,8 @@ import {
 import { emailLayout, esc, sendBatchEmail, sendEmail, siteUrl } from "@/lib/email";
 import { getBetaVersions, getPublicVersions } from "@/lib/app-data";
 import { BADGES, badgeById } from "@/lib/badges";
-import { betaRetryDate, fmtDate, parisLocalToISO } from "@/lib/format";
+import { envAdminEmails, getAdminEmails } from "@/lib/privileged";
+import { BAN_REASONS, betaRetryDate, fmtDate, fmtDateTimeSec, parisLocalToISO } from "@/lib/format";
 import { pcOneLine, readPcConfig } from "@/lib/pc";
 import { validatePassword } from "@/lib/password";
 import { getBadgesOf } from "@/lib/users";
@@ -78,12 +79,6 @@ export async function loginAction(formData: FormData): Promise<void> {
   const res = await supabaseFetch<AuthSession>("/auth/v1/token?grant_type=password", { method: "POST", body: { email, password }, anon: true });
   const session = res.data;
   if (!res.ok || !session?.access_token) return go("/login", "error", frAuthError(res.error));
-
-  if (session.user?.id) {
-    const p = await rest<Profile[]>(`/profiles?id=eq.${session.user.id}&select=banned_until,ban_permanent,ban_reason`, { token: session.access_token });
-    const row = p.data?.[0];
-    if (row && isBanned(row)) return go("/login", "error", banMessage(row));
-  }
 
   await setSessionCookies(session);
   redirect(next);
@@ -243,8 +238,7 @@ export async function applyBetaAction(formData: FormData): Promise<void> {
   const res = await rest(`/profiles?id=eq.${profile.id}`, { method: "PATCH", body: { beta_status: "pending", beta_motivation: motivation } });
   if (!res.ok) return go("/dashboard#beta", "error", `Candidature impossible : ${res.error}`);
 
-  const adminEmail = process.env.ADMIN_EMAIL;
-  if (adminEmail) {
+  for (const adminEmail of envAdminEmails()) {
     await sendEmail({
       to: adminEmail,
       replyTo: profile.email ?? undefined,
@@ -317,7 +311,7 @@ export async function updateRoleAction(formData: FormData): Promise<void> {
   const role = oneOf(ROLES, str(formData, "role", 12));
   const back = `/admin?tab=members&user=${userId}`;
   if (!isUuid(userId) || !role) return go("/admin?tab=members", "error", "Requête invalide.");
-  const refused = await checkCanManage(admin, userId);
+  const refused = await checkCanManage(admin, userId, "role");
   if (refused) return go(back, "error", refused);
   const res = await rest(`/profiles?id=eq.${userId}`, { method: "PATCH", body: { role } });
   if (!res.ok) return go(back, "error", `Mise à jour impossible : ${res.error}`);
@@ -326,10 +320,12 @@ export async function updateRoleAction(formData: FormData): Promise<void> {
 }
 
 export async function setBadgesAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const userId = str(formData, "user_id", 50);
   const back = `/admin?tab=members&user=${userId}`;
   if (!isUuid(userId)) return go("/admin?tab=members", "error", "Requête invalide.");
+  const lockedMsg = await checkCanManage(admin, userId, "edit");
+  if (lockedMsg) return go(back, "error", lockedMsg);
 
   const existing = await rest<{ badge_id: string; status: string }[]>(`/user_badges?user_id=eq.${userId}&select=badge_id,status`);
   const current: Record<string, string> = {};
@@ -355,15 +351,26 @@ export async function setBadgesAction(formData: FormData): Promise<void> {
 }
 
 export async function banUserAction(formData: FormData): Promise<void> {
-  const admin = await requireAdmin();
+  const actor = await requireStaff();
   const userId = str(formData, "user_id", 50);
-  const back = `/admin?tab=members&user=${userId}`;
-  if (!isUuid(userId)) return go("/admin?tab=members", "error", "Requête invalide.");
-  const refused = await checkCanManage(admin, userId);
-  if (refused) return go(back, "error", refused);
+  const back = safePath(str(formData, "return_to", 200), `/admin?tab=members&user=${userId}`);
+  if (!isUuid(userId)) return go(back, "error", "Requête invalide.");
 
-  const reason = str(formData, "reason", 300);
+  const reasonCode = str(formData, "reason", 20);
+  const reason = BAN_REASONS.find((r) => r.value === reasonCode);
+  const description = str(formData, "description", 1500);
+  if (!reason) return go(back, "error", "Choisis un motif de bannissement.");
+  if (reasonCode === "other" && description.length < 5) return go(back, "error", "Pour le motif « Autre », la description est obligatoire.");
+  const evidence = str(formData, "evidence_paths", 600)
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p) => /^[0-9a-f-]{36}\.(png|jpg|webp|gif)$/.test(p))
+    .slice(0, 5);
+
+  const isAdmin = actor.role === "admin";
   const permanent = formData.get("permanent") === "on";
+  if (permanent && !isAdmin) return go(back, "error", "Un modérateur ne peut pas bannir définitivement (30 jours maximum).");
+
   let until: string | null = null;
   if (!permanent) {
     const amount = Math.floor(Number(str(formData, "amount", 6)));
@@ -376,11 +383,14 @@ export async function banUserAction(formData: FormData): Promise<void> {
     else if (unit === "months") d.setMonth(d.getMonth() + amount);
     else if (unit === "years") d.setFullYear(d.getFullYear() + amount);
     else return go(back, "error", "Unité de durée invalide.");
+    if (!isAdmin && d.getTime() > Date.now() + 30 * 86400e3 + 60e3) return go(back, "error", "Un modérateur ne peut pas bannir pour plus de 30 jours.");
     until = d.toISOString();
   }
-  const res = await rest(`/profiles?id=eq.${userId}`, {
-    method: "PATCH",
-    body: { ban_permanent: permanent, banned_until: until, ban_reason: reason || null },
+
+  // Toutes les règles (admin non bannissable, modérateur limité à 30 jours…) sont aussi vérifiées dans la base
+  const res = await supabaseFetch("/rest/v1/rpc/apply_ban", {
+    method: "POST",
+    body: { target: userId, perm: permanent, until_ts: until, reason_label: reason.label, descr: description, shots: evidence },
   });
   if (!res.ok) return go(back, "error", `Bannissement impossible : ${res.error}`);
   revalidatePath("/", "layout");
@@ -390,9 +400,9 @@ export async function banUserAction(formData: FormData): Promise<void> {
 export async function unbanUserAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const userId = str(formData, "user_id", 50);
-  const back = `/admin?tab=members&user=${userId}`;
+  const back = safePath(str(formData, "return_to", 200), `/admin?tab=members&user=${userId}`);
   if (!isUuid(userId)) return go("/admin?tab=members", "error", "Requête invalide.");
-  const res = await rest(`/profiles?id=eq.${userId}`, { method: "PATCH", body: { ban_permanent: false, banned_until: null, ban_reason: null } });
+  const res = await supabaseFetch("/rest/v1/rpc/lift_ban", { method: "POST", body: { target: userId } });
   if (!res.ok) return go(back, "error", `Impossible : ${res.error}`);
   revalidatePath("/", "layout");
   return go(back, "ok", "Compte débanni.");
@@ -402,12 +412,127 @@ export async function deleteAccountAction(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
   const userId = str(formData, "user_id", 50);
   if (!isUuid(userId)) return go("/admin?tab=members", "error", "Requête invalide.");
-  const refused = await checkCanManage(admin, userId);
+  const refused = await checkCanManage(admin, userId, "delete");
   if (refused) return go(`/admin?tab=members&user=${userId}`, "error", refused);
   const res = await supabaseFetch("/rest/v1/rpc/admin_delete_user", { method: "POST", body: { target: userId } });
   if (!res.ok) return go(`/admin?tab=members&user=${userId}`, "error", `Suppression impossible : ${res.error}`);
   revalidatePath("/", "layout");
   return go("/admin?tab=members", "ok", "Compte supprimé définitivement.");
+}
+
+export async function adminUpdateProfileAction(formData: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const userId = str(formData, "user_id", 50);
+  const back = `/admin?tab=members&user=${userId}`;
+  if (!isUuid(userId)) return go("/admin?tab=members", "error", "Requête invalide.");
+  const refused = await checkCanManage(admin, userId, "edit");
+  if (refused) return go(back, "error", refused);
+
+  const username = str(formData, "username", 24);
+  const bio = str(formData, "bio", 500);
+  const windowsVersion = str(formData, "windows_version", 120);
+  if (!USERNAME_RE.test(username)) return go(back, "error", USERNAME_MSG);
+  const current = await rest<{ username: string | null }[]>(`/profiles?id=eq.${userId}&select=username`);
+  if (username.toLowerCase() !== (current.data?.[0]?.username ?? "").toLowerCase() && (await usernameTaken(username))) {
+    return go(back, "error", "Ce pseudo est déjà pris.");
+  }
+  const res = await rest(`/profiles?id=eq.${userId}`, {
+    method: "PATCH",
+    body: { username, bio: bio || null, windows_version: windowsVersion || null, pc_config: readPcConfig(formData) },
+  });
+  if (!res.ok) return go(back, "error", res.status === 409 ? "Ce pseudo est déjà pris." : `Mise à jour impossible : ${res.error}`);
+  revalidatePath("/", "layout");
+  return go(back, "ok", "Profil du membre mis à jour.");
+}
+
+// ---------------------------------------------------------------------------
+// Contestation d'un bannissement
+// ---------------------------------------------------------------------------
+export async function submitAppealAction(formData: FormData): Promise<void> {
+  const profile = await getCurrentProfile();
+  if (!profile) return go("/login", "error", "Connecte-toi pour continuer.");
+  if (!isBanned(profile)) return go("/dashboard", "error", "Ton compte n’est pas banni.");
+  const message = str(formData, "message", 3000);
+  if (message.length < 30) return go("/appeal", "error", "Explique pourquoi tu devrais être réintégré (30 caractères minimum).");
+
+  const res = await supabaseFetch("/rest/v1/rpc/submit_appeal", { method: "POST", body: { msg: message } });
+  if (!res.ok) return go("/appeal", "error", res.error ?? "Envoi impossible.");
+
+  for (const to of await getAdminEmails()) {
+    await sendEmail({
+      to,
+      replyTo: profile.email ?? undefined,
+      subject: `Contestation de bannissement : ${profile.username ?? profile.email}`,
+      html: emailLayout(
+        "Contestation de bannissement",
+        `<p><b>Compte :</b> ${esc(profile.username)} (${esc(profile.email)})<br><b>Sanction :</b> ${esc(banMessage(profile))}</p>
+         <p><b>Message :</b></p>
+         <blockquote style="margin:0;padding:12px 16px;background:#f5f3ff;border-left:4px solid #7c3aed;border-radius:6px;white-space:pre-wrap">${esc(message)}</blockquote>
+         <p><a href="${esc(siteUrl())}/admin?tab=bans" style="color:#7c3aed">Ouvrir les bannissements</a></p>`,
+      ),
+    });
+  }
+  revalidatePath("/appeal");
+  revalidatePath("/admin");
+  return go("/appeal", "ok", "Contestation envoyée aux administrateurs. Tu seras informé de leur décision.");
+}
+
+export async function handleAppealAction(formData: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const id = str(formData, "id", 50);
+  const decision = str(formData, "decision", 10);
+  const back = "/admin?tab=bans";
+  if (!isUuid(id) || (decision !== "accept" && decision !== "reject")) return go(back, "error", "Requête invalide.");
+
+  const found = await rest<{ user_id: string; status: string }[]>(`/ban_appeals?select=user_id,status&id=eq.${id}`);
+  const appeal = found.data?.[0];
+  if (!appeal) return go(back, "error", "Contestation introuvable.");
+  if (appeal.status !== "open") return go(back, "error", "Cette contestation a déjà été traitée.");
+
+  if (decision === "accept") {
+    const lift = await supabaseFetch("/rest/v1/rpc/lift_ban", { method: "POST", body: { target: appeal.user_id } });
+    if (!lift.ok) return go(back, "error", `Impossible de lever le bannissement : ${lift.error}`);
+  }
+  const res = await rest(`/ban_appeals?id=eq.${id}`, {
+    method: "PATCH",
+    body: { status: decision === "accept" ? "accepted" : "rejected", handled_by: admin.id, handled_at: new Date().toISOString() },
+    prefer: "return=minimal",
+  });
+  if (!res.ok) return go(back, "error", `Impossible : ${res.error}`);
+
+  const user = await rest<{ email: string | null; username: string | null }[]>(`/profiles?select=email,username&id=eq.${appeal.user_id}`);
+  const u = user.data?.[0];
+  let note = "";
+  if (u?.email) {
+    const mail = await sendEmail({
+      to: u.email,
+      subject: decision === "accept" ? "Ton bannissement a été levé" : "Réponse à ta contestation",
+      html: emailLayout(
+        decision === "accept" ? "Bannissement levé" : "Contestation refusée",
+        decision === "accept"
+          ? `<p>Salut ${esc(u.username)},</p><p>Ta contestation a été acceptée : ton compte est de nouveau accessible.</p>`
+          : `<p>Salut ${esc(u.username)},</p><p>Après examen, les administrateurs ont maintenu ton bannissement.</p>`,
+      ),
+    });
+    note = mailWarning(mail);
+  }
+  revalidatePath("/", "layout");
+  return go(back, "ok", (decision === "accept" ? "Contestation acceptée : compte débanni." : "Contestation refusée.") + note);
+}
+
+// ---------------------------------------------------------------------------
+// Idées épinglées
+// ---------------------------------------------------------------------------
+export async function togglePinIdeaAction(formData: FormData): Promise<void> {
+  await requireStaff();
+  const id = str(formData, "id", 50);
+  const pin = str(formData, "pin", 2) === "1";
+  if (!isUuid(id)) return go("/admin?tab=ideas", "error", "Requête invalide.");
+  const res = await rest(`/feature_requests?id=eq.${id}`, { method: "PATCH", body: { pinned_at: pin ? new Date().toISOString() : null }, prefer: "return=minimal" });
+  if (!res.ok) return go("/admin?tab=ideas", "error", `Impossible : ${res.error}`);
+  revalidatePath("/roadmap");
+  revalidatePath("/admin");
+  return go("/admin?tab=ideas", "ok", pin ? "Idée épinglée en haut du fil." : "Idée désépinglée.");
 }
 
 // ---------------------------------------------------------------------------
@@ -456,8 +581,7 @@ export async function submitBugReportAction(formData: FormData): Promise<void> {
   });
   if (!res.ok) return go(back, "error", `Envoi impossible : ${res.error}`);
 
-  const adminEmail = process.env.ADMIN_EMAIL;
-  if (adminEmail) {
+  for (const adminEmail of envAdminEmails()) {
     await sendEmail({
       to: adminEmail,
       replyTo: profile?.email ?? (contact || undefined),
@@ -515,6 +639,7 @@ async function notifyRelease(opts: { version: string; title: string; channel: "s
   const html = emailLayout(
     major ? `Skript Draft ${esc(opts.version)} est disponible` : `Nouvelle bêta : ${esc(opts.version)}`,
     `<p><b>${esc(opts.title)}</b></p>${links ? `<p>${links}</p>` : ""}
+     ${beta ? `<p style="padding:10px 12px;background:#fff7ed;border-left:4px solid #f59e0b;border-radius:6px">⚠️ Version non stable : téléchargement non recommandé si tu as des fichiers importants, une perte de données peut arriver sur une version bêta.</p>` : ""}
      <p><a href="${esc(siteUrl())}${major ? "/changelogs" : "/beta"}" style="color:#7c3aed">Voir les notes de version</a></p>
      <p style="font-size:12px;color:#9ca3af">Tu peux désactiver ces e-mails dans Paramètres > Notifications.</p>`,
   );

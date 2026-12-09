@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
 export interface MobileNavItem {
@@ -20,6 +20,8 @@ export interface MobileNavAction {
 // Menu de navigation pour mobile : bouton « Menu » + panneau avec tous les liens et les boutons d'action
 export default function MobileNav({ items, actions }: { items: MobileNavItem[]; actions: MobileNavAction[] }) {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [notice, setNotice] = useState("");
   const pathname = usePathname();
 
@@ -27,6 +29,22 @@ export default function MobileNav({ items, actions }: { items: MobileNavItem[]; 
     setOpen(false);
     setNotice("");
   }, [pathname]);
+
+  // montage / démontage différé : laisse jouer l'animation de fermeture
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      setClosing(false);
+      return;
+    }
+    if (!mounted) return;
+    setClosing(true);
+    const t = setTimeout(() => {
+      setMounted(false);
+      setClosing(false);
+    }, 240);
+    return () => clearTimeout(t);
+  }, [open, mounted]);
 
   useEffect(() => {
     if (!open) return;
@@ -51,15 +69,15 @@ export default function MobileNav({ items, actions }: { items: MobileNavItem[]; 
         </svg>
         <span>Menu</span>
       </button>
-      {open &&
+      {mounted &&
         createPortal(
           <>
-            <div className="mnav-backdrop" onClick={() => setOpen(false)} />
-            <div id="mnav-panel" className="mnav-panel" role="dialog" aria-label="Navigation principale">
+            <div className={`mnav-backdrop${closing ? " closing" : ""}`} onClick={() => setOpen(false)} />
+            <div id="mnav-panel" className={`mnav-panel${closing ? " closing" : ""}`} role="dialog" aria-label="Navigation principale">
               <nav>
                 <ul className="mnav-list">
-                  {items.map((i) => (
-                    <li key={i.href}>
+                  {items.map((i, idx) => (
+                    <li key={i.href} style={{ "--i": idx } as CSSProperties}>
                       {i.disabled ? (
                         <button type="button" className="mnav-link is-disabled" aria-disabled="true" onClick={() => setNotice(i.notice || "Indisponible pour le moment.")}>
                           {i.label} <span className="rb-dot-inline" aria-hidden="true" />
@@ -74,7 +92,7 @@ export default function MobileNav({ items, actions }: { items: MobileNavItem[]; 
                 </ul>
               </nav>
               {notice && <p className="mnav-notice" role="status">🔒 {notice}</p>}
-              <div className="mnav-actions">
+              <div className="mnav-actions" style={{ "--i": items.length } as CSSProperties}>
                 {actions.map((a) => (
                   <Link key={a.href + a.label} href={a.href} className={`top-btn mnav-action${a.kind === "primary" ? " ai-top-btn" : ""}${a.kind === "admin" ? " admin-flow" : ""}`}>
                     {a.label}
