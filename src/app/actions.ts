@@ -15,7 +15,7 @@ import {
 import { emailLayout, esc, sendBatchEmail, sendEmail, siteUrl } from "@/lib/email";
 import { getBetaVersions, getPublicVersions } from "@/lib/app-data";
 import { BADGES, badgeById } from "@/lib/badges";
-import { envAdminEmails, getAdminEmails } from "@/lib/privileged";
+import { getAdminEmails, getStaffEmails } from "@/lib/privileged";
 import { BAN_REASONS, betaRetryDate, fmtDate, fmtDateTimeSec, parisLocalToISO } from "@/lib/format";
 import { pcOneLine, readPcConfig } from "@/lib/pc";
 import { validatePassword } from "@/lib/password";
@@ -238,7 +238,7 @@ export async function applyBetaAction(formData: FormData): Promise<void> {
   const res = await rest(`/profiles?id=eq.${profile.id}`, { method: "PATCH", body: { beta_status: "pending", beta_motivation: motivation } });
   if (!res.ok) return go("/dashboard#beta", "error", `Candidature impossible : ${res.error}`);
 
-  for (const adminEmail of envAdminEmails()) {
+  for (const adminEmail of await getAdminEmails()) {
     await sendEmail({
       to: adminEmail,
       replyTo: profile.email ?? undefined,
@@ -581,7 +581,7 @@ export async function submitBugReportAction(formData: FormData): Promise<void> {
   });
   if (!res.ok) return go(back, "error", `Envoi impossible : ${res.error}`);
 
-  for (const adminEmail of envAdminEmails()) {
+  for (const adminEmail of await getStaffEmails()) {
     await sendEmail({
       to: adminEmail,
       replyTo: profile?.email ?? (contact || undefined),

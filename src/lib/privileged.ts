@@ -1,44 +1,49 @@
-import { SUPABASE_URL } from "@/lib/supabase";
+import { SUPABASE_URL, supabaseFetch } from "@/lib/supabase";
 
-/** ADMIN_EMAIL peut contenir plusieurs adresses séparées par des virgules : a@x.fr,b@y.fr */
+/** ADMIN_EMAIL peut contenir plusieurs adresses séparées par des virgules (facultatif : adresses supplémentaires) */
 export function envAdminEmails(): string[] {
   return (process.env.ADMIN_EMAIL ?? "").split(/[,;\s]+/).map((e) => e.trim()).filter((e) => e.includes("@"));
 }
 
-/** Adresses des admins et modérateurs. Avec SUPABASE_SERVICE_ROLE_KEY (facultatif) : tous les membres du staff ; sinon : ADMIN_EMAIL seulement. */
-export async function getStaffEmails(): Promise<string[]> {
-  const list = new Set<string>();
-  for (const a of envAdminEmails()) list.add(a);
+// Liste automatique, par ordre de préférence :
+// 1) fonction SQL staff_emails(secret) : le secret est CRON_SECRET (voir migration-8.sql), aucune clé supplémentaire
+// 2) clé de service facultative SUPABASE_SERVICE_ROLE_KEY
+// Dans tous les cas, les adresses de ADMIN_EMAIL sont ajoutées.
+async function loadStaff(onlyAdmins: boolean): Promise<string[]> {
+  const list = new Set<string>(envAdminEmails());
+
+  const secret = process.env.CRON_SECRET;
+  if (secret) {
+    const r = await supabaseFetch<{ email: string }[]>("/rest/v1/rpc/staff_emails", {
+      method: "POST",
+      body: { secret, only_admins: onlyAdmins },
+      anon: true,
+    });
+    if (r.ok) for (const row of r.data ?? []) if (row.email) list.add(row.email);
+  }
+
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (key && SUPABASE_URL) {
     try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=email&role=in.(admin,moderator)`, {
+      const roles = onlyAdmins ? "role=eq.admin" : "role=in.(admin,moderator)";
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=email&${roles}`, {
         headers: { apikey: key, Authorization: `Bearer ${key}` },
         cache: "no-store",
       });
       if (res.ok) for (const p of (await res.json()) as { email: string | null }[]) if (p.email) list.add(p.email);
     } catch {
-      /* on garde ADMIN_EMAIL */
+      /* on garde les adresses déjà trouvées */
     }
   }
   return Array.from(list);
 }
 
-/** Adresses des administrateurs uniquement (contestations de bannissement). Sans clé de service : ADMIN_EMAIL. */
-export async function getAdminEmails(): Promise<string[]> {
-  const list = new Set<string>();
-  for (const a of envAdminEmails()) list.add(a);
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (key && SUPABASE_URL) {
-    try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=email&role=eq.admin`, {
-        headers: { apikey: key, Authorization: `Bearer ${key}` },
-        cache: "no-store",
-      });
-      if (res.ok) for (const p of (await res.json()) as { email: string | null }[]) if (p.email) list.add(p.email);
-    } catch {
-      /* on garde ADMIN_EMAIL */
-    }
-  }
-  return Array.from(list);
+/** Admins + modérateurs (signalements, bugs) */
+export function getStaffEmails(): Promise<string[]> {
+  return loadStaff(false);
+}
+
+/** Administrateurs uniquement (candidatures bêta, contestations de bannissement) */
+export function getAdminEmails(): Promise<string[]> {
+  return loadStaff(true);
 }
