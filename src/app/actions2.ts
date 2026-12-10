@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { rest, type Profile } from "@/lib/supabase";
+import { rest, supabaseFetch, type Profile } from "@/lib/supabase";
 import { emailLayout, esc, sendEmail, siteUrl } from "@/lib/email";
 import { getStaffEmails } from "@/lib/privileged";
 import { REPORT_REASONS, REPORT_TARGET_LABEL } from "@/lib/format";
@@ -81,9 +81,9 @@ export async function sendFriendRequestByNameAction(formData: FormData): Promise
   const me = await requireProfile();
   const name = str(formData, "username", 24);
   if (!name) return go("/friends", "error", "Saisis un pseudo.");
-  const r = await rest<{ id: string }[]>(`/profiles_public?select=id&username=eq.${encodeURIComponent(name)}&limit=1`, { anon: true });
+  const r = await supabaseFetch<{ id: string }[]>("/rest/v1/rpc/public_profile", { method: "POST", body: { name }, anon: true });
   const target = r.data?.[0];
-  if (!target) return go("/friends", "error", "Aucun membre avec ce pseudo (respecte les majuscules).");
+  if (!target) return go("/friends", "error", "Aucun membre avec ce pseudo.");
   return createFriendRequest(me, target.id, "/friends");
 }
 
@@ -231,7 +231,7 @@ export async function submitReportAction(formData: FormData): Promise<void> {
   let targetUser: string | null = null;
   let snapshot = "";
   if (targetType === "profile" || targetType === "username" || targetType === "bio") {
-    const r = await rest<{ id: string; username: string | null; bio: string | null }[]>(`/profiles_public?select=id,username,bio&id=eq.${targetId}`, { anon: true });
+    const r = await supabaseFetch<{ id: string; username: string | null; bio: string | null }[]>("/rest/v1/rpc/public_profile_by_id", { method: "POST", body: { uid: targetId }, anon: true });
     const p = r.data?.[0];
     if (!p) return go(back, "error", "Profil introuvable.");
     targetUser = p.id;

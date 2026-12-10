@@ -385,3 +385,37 @@ html .cl-entry.current:hover { box-shadow: 0 12px 30px color-mix(in srgb, var(--
 .ac-evidence-grid { display: flex; flex-wrap: wrap; gap: .6rem; }
 .ac-evidence-list { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .4rem; }
 .ac-evidence-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+
+/* ---------- notifications flottantes ---------- */
+@keyframes ac-toast-in { from { opacity: 0; transform: translateY(-16px) scale(.97); } to { opacity: 1; transform: none; } }
+.ac-toasts { position: fixed; z-index: 800; top: 76px; left: 50%; transform: translateX(-50%); width: min(94vw, 540px); display: grid; gap: 8px; pointer-events: none; }
+.ac-toast { pointer-events: auto; display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; padding: .85rem 1rem; border-radius: 12px; font-weight: 600; color: #fff; box-shadow: 0 12px 32px rgba(0, 0, 0, .3); animation: ac-toast-in .3s cubic-bezier(.22, .8, .28, 1) both; }
+.ac-toast.ok { background: linear-gradient(135deg, #15803d, #16a34a); }
+.ac-toast.err { background: linear-gradient(135deg, #b91c1c, #dc2626); }
+.ac-toast button { flex: none; border: 0; background: transparent; color: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer; opacity: .85; }
+
+/* ---------- mise en page robuste sur petits écrans (aucun élément ne doit élargir la page) ---------- */
+.site { overflow-x: clip; }
+.ac-wrap > *, .ac-card, .ac-item, .ac-form, .ac-field, .ac-pc { min-width: 0; max-width: 100%; }
+.ac-wrap { overflow-wrap: anywhere; }
+fieldset.ac-pc { min-inline-size: 0; box-sizing: border-box; }
+.ac-input, .ac-select, .ac-select-btn, .ac-file { max-width: 100%; box-sizing: border-box; }
+.ac-row-split { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.ac-form.row { grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); }
+.ac-grid2 { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.ac-badge-grid { grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); }
+.ac-badge-admin { grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
+.ac-links { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
+.ac-stats { grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); }
+.ac-stats-grid { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
+@media (max-width: 640px) {
+  .site { padding: 8px 10px 24px; }
+  .ac-row-split, .ac-form.row, .ac-grid2, .ac-badge-grid, .ac-badge-admin, .ac-links { grid-template-columns: minmax(0, 1fr); }
+  .ac-stats, .ac-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bd { white-space: normal; }
+  .ac-card { padding: .9rem .9rem; }
+  .ac-pc { padding: .7rem; }
+  .ac-head .grow { min-width: 0; }
+  .ac-toasts { top: 68px; }
+  .ac-tabs { max-width: 100%; }
+}

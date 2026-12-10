@@ -15,6 +15,8 @@ import { getAllLogiciels } from "@/data/logiciels";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
+export const viewport = { width: "device-width", initialScale: 1 };
+
 export const metadata = {
   title: { default: "Skript Draft — Hub & releases", template: "%s | Skript Draft" },
   description: "Skript Draft : le cahier numérique pour prendre et organiser ses cours, sur Windows. Téléchargements, notes de version et anciennes versions.",
