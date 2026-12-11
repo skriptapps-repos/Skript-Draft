@@ -10,10 +10,13 @@ export default function TabBar({ items, label }) {
   const host = useRef(null);
   const [pill, setPill] = useState({ x: 0, w: 0, anim: false });
   const [notice, setNotice] = useState(null);
+  const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => setNotice(null), 4500);
-    return () => clearTimeout(t);
+    setLeaving(false);
+    const a = setTimeout(() => setLeaving(true), 4200);
+    const b = setTimeout(() => { setNotice(null); setLeaving(false); }, 4500);
+    return () => { clearTimeout(a); clearTimeout(b); };
   }, [notice]);
   const active = items.find((i) => !i.disabled && (i.exact ? pathname === i.href : pathname === i.href || pathname.startsWith(i.href + "/")));
 
@@ -47,7 +50,7 @@ export default function TabBar({ items, label }) {
           </Link>
         ),
       )}
-    {notice && createPortal(<span className="rb-notice" role="status">🔒 {notice}</span>, document.body)}
+    {notice && createPortal(<span className={`rb-notice${leaving ? " leaving" : ""}`} role="status">🔒 {notice}</span>, document.body)}
     </nav>
   );
 }

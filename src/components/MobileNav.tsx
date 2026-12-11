@@ -24,12 +24,27 @@ export default function MobileNav({ items, actions }: { items: MobileNavItem[]; 
   const [mounted, setMounted] = useState(false);
   const [closing, setClosing] = useState(false);
   const [notice, setNotice] = useState("");
+  const [leaving, setLeaving] = useState(false);
   const pathname = usePathname();
 
   useEffect(() => {
     setOpen(false);
     setNotice("");
   }, [pathname]);
+
+  useEffect(() => {
+    if (!notice) return;
+    setLeaving(false);
+    const a = setTimeout(() => setLeaving(true), 4200);
+    const b = setTimeout(() => {
+      setNotice("");
+      setLeaving(false);
+    }, 4500);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, [notice]);
 
   // montage / démontage différé : laisse jouer l'animation de fermeture
   useEffect(() => {
@@ -92,7 +107,7 @@ export default function MobileNav({ items, actions }: { items: MobileNavItem[]; 
                   ))}
                 </ul>
               </nav>
-              {notice && <p className="mnav-notice" role="status">🔒 {notice}</p>}
+              {notice && <p className={`mnav-notice${leaving ? " leaving" : ""}`} role="status">🔒 {notice}</p>}
               <div className="mnav-actions" style={{ "--i": items.length } as CSSProperties}>
                 {actions.map((a) => a.locked ? (
                   <span key={a.href + a.label} className="top-btn mnav-action is-locked" aria-disabled="true">{a.label}</span>

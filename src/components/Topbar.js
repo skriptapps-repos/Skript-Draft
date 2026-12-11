@@ -20,13 +20,13 @@ export default async function Topbar() {
     { href: "/news", label: "Actus" },
     { href: "/roadmap", label: "Idées et roadmap" },
     { href: "/help", label: "Aide" },
-    { href: "/beta", label: "Bêtas", disabled: !isBeta, notice: profile ? "Zone réservée aux bêta-testeurs. Postule depuis ton profil pour y accéder." : "Zone réservée aux bêta-testeurs. Connecte-toi puis postule depuis ton profil." },
+    { href: "/beta", label: "Bêtas", disabled: !isBeta, notice: "Zone réservée aux bêta-testeurs. Connecte-toi puis postule depuis ton profil." },
   ];
   const adminLabel = profile?.role === "admin" ? "Admin" : "Modération";
   const dlLabel = app ? `Télécharger la v${app.version}` : "Télécharger";
   const actions = [
     ...(isStaff ? [{ href: "/admin", label: adminLabel, kind: "admin" }] : []),
-    profile ? { href: "/dashboard", label: "Profil", kind: "plain" } : { href: "/login", label: "Connexion", kind: "plain", locked: locks.login },
+    profile ? { href: "/dashboard", label: "Profil", kind: "plain" } : { href: "/login", label: "Connexion", kind: "plain" },
     { href: `/${apps[0].slug}/download`, label: dlLabel, kind: "primary", locked: locks.allDl },
   ];
   return (
@@ -44,8 +44,6 @@ export default async function Topbar() {
         {isStaff && <Link href="/admin" className="top-btn admin-flow">{adminLabel}</Link>}
         {profile ? (
           <Link href="/dashboard" className="top-btn">Profil</Link>
-        ) : locks.login ? (
-          <span className="top-btn is-locked" aria-disabled="true" title="Connexion temporairement désactivée">Connexion</span>
         ) : (
           <Link href="/login" className="top-btn">Connexion</Link>
         )}

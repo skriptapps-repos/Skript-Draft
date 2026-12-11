@@ -4,6 +4,7 @@ import { rest } from "@/lib/supabase";
 export interface Locks {
   ideas: boolean;
   bugs: boolean;
+  help: boolean;
   signup: boolean;
   login: boolean;
   betaDl: boolean;
@@ -14,6 +15,7 @@ export interface Locks {
 export const LOCK_DEFS = [
   { key: "lock_ideas", label: "Nouvelles idées", help: "Grise le formulaire « Proposer une idée » et refuse toute nouvelle idée (les votes restent possibles)." },
   { key: "lock_bugs", label: "Rapports de bug", help: "Grise les formulaires de rapport de bug (public et bêta)." },
+  { key: "lock_help", label: "Nouveaux sujets d’aide", help: "Grise le formulaire « Poser une question » du forum d’aide (les réponses aux sujets existants restent possibles)." },
   { key: "lock_signup", label: "Création de compte", help: "Grise le bouton « Créer mon compte » et ferme les inscriptions." },
   { key: "lock_login", label: "Connexion à un compte", help: "Grise le bouton Connexion. Les administrateurs peuvent toujours se connecter (via la page /login)." },
   { key: "lock_beta_dl", label: "Téléchargement des versions bêta", help: "Grise les boutons de téléchargement de la zone bêta." },
@@ -27,6 +29,7 @@ export const getLocks = cache(async (): Promise<Locks> => {
   return {
     ideas: on.has("lock_ideas"),
     bugs: on.has("lock_bugs"),
+    help: on.has("lock_help"),
     signup: on.has("lock_signup"),
     login: on.has("lock_login"),
     betaDl: on.has("lock_beta_dl") || on.has("lock_all_dl"),

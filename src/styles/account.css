@@ -448,3 +448,18 @@ fieldset.ac-pc { min-inline-size: 0; box-sizing: border-box; }
 .ann-medium { color: #1f1300; background: #fbbf24; }
 .ann-high { color: #fff; background: #b91c1c; }
 @media (prefers-reduced-motion: reduce) { .ac-modal, .ac-modal-backdrop { animation-duration: .01ms !important; } }
+
+/* ---------- fenêtre d'avertissement : texte long ---------- */
+.ac-modal { width: min(100%, 520px); }
+.ac-modal .ac-modal-text { font-weight: 500; text-align: left; line-height: 1.55; }
+
+/* ---------- popup « zone réservée » : fondu + glissement (apparition et disparition) ---------- */
+@keyframes rb-notice-in  { from { opacity: 0; transform: translate(-50%, -18px) scale(.95); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes rb-notice-out { from { opacity: 1; transform: translate(-50%, 0) scale(1); } to { opacity: 0; transform: translate(-50%, -18px) scale(.95); } }
+.rb-notice { animation: rb-notice-in .38s cubic-bezier(.22, .8, .28, 1) both; }
+.rb-notice.leaving { animation: rb-notice-out .3s ease both; }
+@keyframes mnav-notice-in  { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+@keyframes mnav-notice-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-14px); } }
+.mnav-notice { animation: mnav-notice-in .35s cubic-bezier(.22, .8, .28, 1) both; }
+.mnav-notice.leaving { animation: mnav-notice-out .3s ease both; }
+@media (prefers-reduced-motion: reduce) { .rb-notice, .mnav-notice { animation-duration: .01ms !important; } }

@@ -6,6 +6,7 @@ import { createHelpPostAction } from "@/app/actions2";
 import { getCurrentProfile, rest, type HelpPost } from "@/lib/supabase";
 import { first, fmtDate } from "@/lib/format";
 import { fetchUsernames } from "@/lib/users";
+import { getLocks } from "@/lib/locks";
 
 export const metadata = { title: "Forum d’aide" };
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 export default async function HelpPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const profile = await getCurrentProfile();
+  const locks = await getLocks();
   const res = await rest<HelpPost[]>("/help_posts?select=*&order=created_at.desc&limit=200", { anon: true });
   const posts = [...(res.data ?? [])].sort((a, b) => (a.status === b.status ? 0 : a.status === "open" ? -1 : 1));
   const ids = posts.map((p) => p.id);
@@ -41,7 +43,8 @@ export default async function HelpPage({ searchParams }: { searchParams: SP }) {
           <form action={createHelpPostAction} className="ac-form">
             <label className="ac-field"><span>Sujet</span><input className="ac-input" name="title" minLength={4} maxLength={140} required /></label>
             <label className="ac-field"><span>Description</span><textarea className="ac-input" name="description" minLength={10} maxLength={5000} required /></label>
-            <div><button type="submit" className="btn btn-primary">Publier</button></div>
+            {locks.help && <p className="ac-warn" role="status">⛔ La création de nouveaux sujets est temporairement désactivée (tu peux toujours répondre aux sujets existants).</p>}
+            <div><button type="submit" className="btn btn-primary" disabled={locks.help}>Publier</button></div>
           </form>
         ) : (
           <p className="muted"><Link href="/login?next=/help">Connecte-toi</Link> pour poser une question ou répondre.</p>

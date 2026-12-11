@@ -60,13 +60,13 @@ export default async function RootLayout({ children }) {
             <Topbar />
             <main>{children}</main>
             <footer className="panel foot">
-              <span>© 2026 Skript Draft · Site v{SITE_VERSION}</span>
+              <span>© 2026 Skript Draft · v{SITE_VERSION}</span>
               <nav>
                 <Link href="/changelogs">Changelogs</Link>
                 <Link href="/news">Actualités</Link>
                 <Link href="/roadmap">Idées et roadmap</Link>
                 <Link href="/help">Aide</Link>
-                <a href={app.releasesUrl} target="_blank" rel="noopener noreferrer">Releases</a>
+                <Link href={`/${app.slug}/archives`}>Releases</Link>
                 <Link href="/bug">Signaler un bug</Link>
               </nav>
             </footer>

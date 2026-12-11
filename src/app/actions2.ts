@@ -7,6 +7,7 @@ import { emailLayout, esc, sendEmail, siteUrl } from "@/lib/email";
 import { getStaffEmails } from "@/lib/privileged";
 import { REPORT_REASONS, REPORT_TARGET_LABEL } from "@/lib/format";
 import { go, isUuid, oneOf, requireProfile, requireStaff, safePath, str } from "@/lib/act";
+import { getLocks } from "@/lib/locks";
 
 const TARGETS = ["profile", "username", "bio", "idea", "help_post", "help_comment"] as const;
 const REASONS = REPORT_REASONS.map((r) => r.value);
@@ -117,6 +118,7 @@ export async function removeFriendAction(formData: FormData): Promise<void> {
 // ---------------------------------------------------------------------------
 export async function createHelpPostAction(formData: FormData): Promise<void> {
   const profile = await requireProfile();
+  if ((await getLocks()).help) return go("/help", "error", "La création de nouveaux sujets est temporairement désactivée.");
   const title = str(formData, "title", 140);
   const description = str(formData, "description", 5000);
   if (title.length < 4) return go("/help", "error", "Donne un sujet à ta question (4 caractères minimum).");

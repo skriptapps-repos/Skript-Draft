@@ -55,7 +55,6 @@ export default function ChangelogList({ slug, versions, dlAll = false, dlOld = f
                       ) : (
                         <Link className="btn btn-primary" href={`/${slug}/archives#v${v.version}`}>Télécharger cette version</Link>
                       )}
-                      {v.releaseUrl && <a className="btn" href={v.releaseUrl} target="_blank" rel="noopener noreferrer">Notes sur GitHub</a>}
                       <UnsignedNote />
                     </div>
                   </div>

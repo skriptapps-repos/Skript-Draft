@@ -26,7 +26,6 @@ export default async function ArchivesPage({ params }) {
           <div className="file-btns">
             <DlLink locked={i === 0 ? locks.allDl : locks.oldDl} className="chip" href={v.setup.url}>Installateur (.exe)</DlLink>
             {v.portable && <DlLink locked={i === 0 ? locks.allDl : locks.oldDl} className="chip" href={v.portable.url}>Portable (.exe)</DlLink>}
-            {v.releaseUrl && <a className="chip" href={v.releaseUrl} target="_blank" rel="noopener noreferrer">Notes sur GitHub</a>}
           </div>
         </article>
       ))}
