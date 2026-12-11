@@ -6,6 +6,8 @@ import { UnsignedNote } from "@/components/UnsignedNote";
 import { getScreenshots } from "@/lib/screenshots";
 import { describeVersion } from "@/data/logiciels";
 import { getAppLive } from "@/lib/app-data";
+import { getLocks } from "@/lib/locks";
+import DlLink from "@/components/DlLink";
 
 export const metadata = { title: "Dernière version" };
 
@@ -14,6 +16,7 @@ export default async function LatestPage({ params }) {
   const app = await getAppLive(slug);
   if (!app) notFound();
   const v = app.versions[0];
+  const locks = await getLocks();
   const shots = getScreenshots(app.screenshotsVersion);
   return (
     <>
@@ -26,7 +29,7 @@ export default async function LatestPage({ params }) {
           {v.sections.map((s) => <span key={s.kind} className={`stat cat-${s.kind}`}>{s.items.length} {s.label.toLowerCase()}</span>)}
         </div>
         <div className="file-btns">
-          <Link className="top-btn ai-top-btn" href={`/${slug}/download`}>Télécharger la {v.version}</Link>
+          <DlLink internal locked={locks.allDl} className="top-btn ai-top-btn" href={`/${slug}/download`}>Télécharger la {v.version}</DlLink>
           <Link className="btn" href={`/${slug}/changelogs`}>Voir tout l’historique</Link>
         </div>
         <UnsignedNote />

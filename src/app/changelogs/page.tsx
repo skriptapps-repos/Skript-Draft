@@ -1,6 +1,8 @@
 import Link from "next/link";
 import Pill from "@/components/Pill";
 import TextBlock from "@/components/TextBlock";
+import DlLink from "@/components/DlLink";
+import { getLocks } from "@/lib/locks";
 import { getCurrentProfile, rest, type Changelog } from "@/lib/supabase";
 import { RELEASE_TYPE_LABEL, fmtDate } from "@/lib/format";
 
@@ -9,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ChangelogsPage() {
   const profile = await getCurrentProfile();
+  const locks = await getLocks();
   const isBeta = profile?.role === "beta" || profile?.role === "admin";
 
   const [stableRes, betaRes] = await Promise.all([
@@ -55,8 +58,8 @@ export default async function ChangelogsPage() {
               <TextBlock text={c.content} />
               {(c.download_url || c.portable_url) && (
                 <div className="ac-actions">
-                  {c.download_url && <a className={i === 0 ? "btn btn-primary" : "btn"} href={c.download_url} rel="noopener noreferrer">Installateur (setup)</a>}
-                  {c.portable_url && <a className="btn" href={c.portable_url} rel="noopener noreferrer">Version portable</a>}
+                  {c.download_url && <DlLink locked={i === 0 ? locks.allDl : locks.oldDl} className={i === 0 ? "btn btn-primary" : "btn"} href={c.download_url}>Installateur (setup)</DlLink>}
+                  {c.portable_url && <DlLink locked={i === 0 ? locks.allDl : locks.oldDl} className="btn" href={c.portable_url}>Version portable</DlLink>}
                 </div>
               )}
             </article>

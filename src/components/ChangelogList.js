@@ -5,7 +5,7 @@ import CategoryBlock from "./CategoryBlock";
 import Chev from "./Chev";
 import { UnsignedNote } from "./UnsignedNote";
 
-export default function ChangelogList({ slug, versions }) {
+export default function ChangelogList({ slug, versions, dlAll = false, dlOld = false }) {
   const keysOf = (v) => v.sections.map((s) => `${v.version}:${s.kind}`);
   const allV = versions.map((v) => v.version);
   const allC = versions.flatMap(keysOf);
@@ -50,7 +50,11 @@ export default function ChangelogList({ slug, versions }) {
                       return <CategoryBlock key={k} section={s} open={o} onToggle={() => setOpenC((c) => flip(c, k))} />;
                     })}
                     <div className="cl-foot">
-                      <Link className="btn btn-primary" href={`/${slug}/archives#v${v.version}`}>Télécharger cette version</Link>
+                      {(i === 0 ? dlAll : dlAll || dlOld) ? (
+                        <span className="btn btn-primary is-locked" aria-disabled="true" title="Temporairement indisponible">Télécharger cette version</span>
+                      ) : (
+                        <Link className="btn btn-primary" href={`/${slug}/archives#v${v.version}`}>Télécharger cette version</Link>
+                      )}
                       {v.releaseUrl && <a className="btn" href={v.releaseUrl} target="_blank" rel="noopener noreferrer">Notes sur GitHub</a>}
                       <UnsignedNote />
                     </div>

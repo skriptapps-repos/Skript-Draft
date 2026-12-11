@@ -15,6 +15,7 @@ export interface MobileNavAction {
   href: string;
   label: string;
   kind?: "primary" | "admin" | "plain";
+  locked?: boolean;
 }
 
 // Menu de navigation pour mobile : bouton « Menu » + panneau avec tous les liens et les boutons d'action
@@ -93,7 +94,9 @@ export default function MobileNav({ items, actions }: { items: MobileNavItem[]; 
               </nav>
               {notice && <p className="mnav-notice" role="status">🔒 {notice}</p>}
               <div className="mnav-actions" style={{ "--i": items.length } as CSSProperties}>
-                {actions.map((a) => (
+                {actions.map((a) => a.locked ? (
+                  <span key={a.href + a.label} className="top-btn mnav-action is-locked" aria-disabled="true">{a.label}</span>
+                ) : (
                   <Link key={a.href + a.label} href={a.href} className={`top-btn mnav-action${a.kind === "primary" ? " ai-top-btn" : ""}${a.kind === "admin" ? " admin-flow" : ""}`}>
                     {a.label}
                   </Link>

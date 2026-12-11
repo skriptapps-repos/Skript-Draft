@@ -7,6 +7,10 @@ import "@/styles/account.css";
 import Topbar from "@/components/Topbar";
 import AuthHashHandler from "@/components/AuthHashHandler";
 import BanScreen from "@/components/BanScreen";
+import AnnouncementBar from "@/components/AnnouncementBar";
+import { getActiveAnnouncements } from "@/lib/announcements";
+import { fmtDateTime } from "@/lib/format";
+import { SITE_VERSION } from "@/lib/site";
 import { SkriptLogo } from "@/components/Logo";
 import { logoutAction } from "@/app/actions";
 import { isBanned } from "@/lib/act";
@@ -29,6 +33,7 @@ export default async function RootLayout({ children }) {
   const app = getAllLogiciels()[0];
   const profile = await getCurrentProfile();
   const banned = isBanned(profile);
+  const announcements = (await getActiveAnnouncements()).map((a) => ({ id: a.id, title: a.title, message: a.message, level: a.level, endsLabel: fmtDateTime(a.ends_at) }));
   const path = (await headers()).get("x-pathname") || "";
   return (
     // data-anim="on" + data-anim-level (subtle | normal | lively) = le réglage d'animations de l'app
@@ -36,6 +41,7 @@ export default async function RootLayout({ children }) {
       <head><script dangerouslySetInnerHTML={{ __html: themeInit }} /></head>
       <body>
         <AuthHashHandler />
+        <AnnouncementBar items={announcements} />
         {banned ? (
           // Compte banni : uniquement l'écran de bannissement (et la page de contestation)
           <div className="site">
@@ -54,11 +60,11 @@ export default async function RootLayout({ children }) {
             <Topbar />
             <main>{children}</main>
             <footer className="panel foot">
-              <span>© 2026 Skript Draft</span>
+              <span>© 2026 Skript Draft · Site v{SITE_VERSION}</span>
               <nav>
                 <Link href="/changelogs">Changelogs</Link>
                 <Link href="/news">Actualités</Link>
-                <Link href="/roadmap">Roadmap</Link>
+                <Link href="/roadmap">Idées et roadmap</Link>
                 <Link href="/help">Aide</Link>
                 <a href={app.releasesUrl} target="_blank" rel="noopener noreferrer">Releases</a>
                 <Link href="/bug">Signaler un bug</Link>

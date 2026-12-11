@@ -4,6 +4,8 @@ import BugForm from "@/components/BugForm";
 import Flash from "@/components/Flash";
 import Pill from "@/components/Pill";
 import TextBlock from "@/components/TextBlock";
+import BetaDownloadLink from "@/components/BetaDownloadLink";
+import { getLocks } from "@/lib/locks";
 import { revokeBetaAction } from "@/app/actions";
 import { betaSupersededBy, getBetaVersions, getPublicVersions } from "@/lib/app-data";
 import { getCurrentProfile, rest, type Changelog } from "@/lib/supabase";
@@ -22,6 +24,7 @@ export default async function BetaPage({ searchParams }: { searchParams: SP }) {
     redirect("/dashboard?error=" + encodeURIComponent("La zone bêta est réservée aux bêta-testeurs. Postule depuis ton profil."));
   }
 
+  const locks = await getLocks();
   const [res, versions, stableVersions] = await Promise.all([
     rest<Changelog[]>("/changelogs?channel=eq.beta&is_published=eq.true&order=published_at.desc&limit=30"),
     getBetaVersions(),
@@ -60,8 +63,8 @@ export default async function BetaPage({ searchParams }: { searchParams: SP }) {
                 </p>
                 <TextBlock text={v.content} />
                 <div className="ac-actions">
-                  {v.download_url && <a className="btn btn-primary" href={v.download_url} rel="noopener noreferrer">Installateur (setup)</a>}
-                  {v.portable_url && <a className="btn" href={v.portable_url} rel="noopener noreferrer">Version portable</a>}
+                  {v.download_url && <BetaDownloadLink locked={locks.betaDl} className="btn btn-primary" href={v.download_url}>Installateur (setup)</BetaDownloadLink>}
+                  {v.portable_url && <BetaDownloadLink locked={locks.betaDl} className="btn" href={v.portable_url}>Version portable</BetaDownloadLink>}
                 </div>
               </article>
               );
@@ -73,7 +76,11 @@ export default async function BetaPage({ searchParams }: { searchParams: SP }) {
       <section className="ac-card" id="beta-bugs">
         <h2>Signaler un bug de la bêta</h2>
         <p className="muted small">Seules les versions bêta publiées sont proposées.</p>
-        <BugForm channel="beta" versions={versions} windowsVersion={profile.windows_version ?? ""} pc={profile.pc_config} />
+        {locks.bugs ? (
+          <p className="ac-warn" role="status">⛔ Les rapports de bug sont temporairement désactivés.</p>
+        ) : (
+          <BugForm channel="beta" versions={versions} windowsVersion={profile.windows_version ?? ""} pc={profile.pc_config} />
+        )}
       </section>
 
       {profile.role === "beta" && (

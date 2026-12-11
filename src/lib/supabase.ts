@@ -180,6 +180,24 @@ export interface BanAppeal {
   handled_at: string | null;
 }
 
+export interface Announcement {
+  id: string;
+  title: string;
+  message: string;
+  level: "low" | "medium" | "high";
+  starts_at: string;
+  ends_at: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface SiteSetting {
+  key: string;
+  enabled: boolean;
+  updated_by: string | null;
+  updated_at: string;
+}
+
 export interface Friendship {
   id: string;
   requester: string;

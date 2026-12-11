@@ -3,9 +3,12 @@ import { SkriptLogo } from "@/components/Logo";
 import { UnsignedNote } from "@/components/UnsignedNote";
 import { getScreenshots } from "@/lib/screenshots";
 import { getAllAppsLive } from "@/lib/app-data";
+import { getLocks } from "@/lib/locks";
+import DlLink from "@/components/DlLink";
 
 export default async function HomePage() {
   const apps = await getAllAppsLive();
+  const locks = await getLocks();
   const hero = apps[0];
   const shot = getScreenshots(hero.screenshotsVersion)[0];
   return (
@@ -17,7 +20,7 @@ export default async function HomePage() {
         <p className="lead">{hero.slogan}</p>
         <p className="sub">{hero.description}</p>
         <div className="row">
-          <Link href={`/${hero.slug}/download`} className="top-btn lg ai-top-btn">Télécharger pour Windows</Link>
+          <DlLink internal locked={locks.allDl} href={`/${hero.slug}/download`} className="top-btn lg ai-top-btn">Télécharger pour Windows</DlLink>
           <Link href={`/${hero.slug}`} className="top-btn lg">Découvrir le logiciel</Link>
         </div>
         <UnsignedNote />
@@ -39,7 +42,7 @@ export default async function HomePage() {
             <div className="file-btns">
               <Link className="btn" href={`/${app.slug}`}>Présentation</Link>
               <Link className="btn" href={`/${app.slug}/changelogs`}>Nouveautés</Link>
-              <Link className="btn btn-primary" href={`/${app.slug}/download`}>Télécharger</Link>
+              <DlLink internal locked={locks.allDl} className="btn btn-primary" href={`/${app.slug}/download`}>Télécharger</DlLink>
             </div>
             <UnsignedNote />
           </article>

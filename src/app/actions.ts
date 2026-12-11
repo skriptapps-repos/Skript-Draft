@@ -16,7 +16,8 @@ import { emailLayout, esc, sendBatchEmail, sendEmail, siteUrl } from "@/lib/emai
 import { getBetaVersions, getPublicVersions } from "@/lib/app-data";
 import { BADGES, badgeById } from "@/lib/badges";
 import { getAdminEmails, getStaffEmails } from "@/lib/privileged";
-import { BAN_REASONS, betaRetryDate, fmtDate, fmtDateTimeSec, parisLocalToISO } from "@/lib/format";
+import { LOCK_DEFS, getLocks } from "@/lib/locks";
+import { ANNOUNCE_LEVELS, BAN_REASONS, betaRetryDate, fmtDate, fmtDateTimeSec, parisLocalToISO } from "@/lib/format";
 import { pcOneLine, readPcConfig } from "@/lib/pc";
 import { validatePassword } from "@/lib/password";
 import { getBadgesOf } from "@/lib/users";
@@ -80,6 +81,12 @@ export async function loginAction(formData: FormData): Promise<void> {
   const session = res.data;
   if (!res.ok || !session?.access_token) return go("/login", "error", frAuthError(res.error));
 
+  // Connexion bloquée par l'administration : seuls les comptes admin passent
+  if ((await getLocks()).login) {
+    const who = session.user?.id ? await rest<{ role: string }[]>(`/profiles?id=eq.${session.user.id}&select=role`, { token: session.access_token }) : null;
+    if (who?.data?.[0]?.role !== "admin") return go("/login", "error", "La connexion est temporairement désactivée (réservée aux administrateurs).");
+  }
+
   await setSessionCookies(session);
   redirect(next);
 }
@@ -89,6 +96,7 @@ export async function signupAction(formData: FormData): Promise<void> {
   const username = str(formData, "username", 24);
   const password = String(formData.get("password") ?? "");
   const back = "/login?mode=signup";
+  if ((await getLocks()).signup) return go(back, "error", "Les inscriptions sont temporairement fermées.");
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return go(back, "error", "Adresse e-mail invalide.");
   if (!USERNAME_RE.test(username)) return go(back, "error", USERNAME_MSG);
@@ -544,6 +552,7 @@ export async function submitBugReportAction(formData: FormData): Promise<void> {
   const back = channel === "beta" ? "/beta#beta-bugs" : "/bug";
 
   if (str(formData, "website", 100)) return go(back, "ok", "Bug signalé, merci !"); // anti-spam : champ piège rempli
+  if ((await getLocks()).bugs) return go(back, "error", "Les rapports de bug sont temporairement désactivés.");
   if (profile && isBanned(profile)) return go(back, "error", banMessage(profile));
   if (channel === "beta" && (!profile || (profile.role !== "beta" && profile.role !== "admin"))) return go(back, "error", "Réservé aux bêta-testeurs.");
 
@@ -785,6 +794,7 @@ export async function deleteNewsAction(formData: FormData): Promise<void> {
 // ---------------------------------------------------------------------------
 export async function createFeatureRequestAction(formData: FormData): Promise<void> {
   const profile = await requireProfile();
+  if ((await getLocks()).ideas) return go("/roadmap", "error", "Les nouvelles idées sont temporairement désactivées.");
   const title = str(formData, "title", 120);
   const description = str(formData, "description", 2000);
   if (title.length < 4) return go("/roadmap", "error", "Donne un titre à ton idée (4 caractères minimum).");
@@ -834,4 +844,77 @@ export async function saveIdeaNoteAction(formData: FormData): Promise<void> {
   revalidatePath("/roadmap");
   revalidatePath("/admin");
   return go("/admin?tab=ideas", "ok", note ? "Note enregistrée : l’auteur de l’idée peut la voir." : "Note supprimée.");
+}
+
+// ---------------------------------------------------------------------------
+// Restrictions du site (cases à cocher du panel)
+// ---------------------------------------------------------------------------
+export async function saveLocksAction(formData: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const now = new Date().toISOString();
+  const rows = LOCK_DEFS.map((d) => ({ key: d.key, enabled: formData.get(d.key) === "on", updated_by: admin.id, updated_at: now }));
+  const res = await rest(`/site_settings?on_conflict=key`, { method: "POST", body: rows, prefer: "resolution=merge-duplicates,return=minimal" });
+  if (!res.ok) return go("/admin?tab=settings", "error", `Enregistrement impossible : ${res.error}`);
+  revalidateTag("locks");
+  revalidatePath("/", "layout");
+  const active = rows.filter((r) => r.enabled).length;
+  return go("/admin?tab=settings", "ok", active ? `Restrictions enregistrées (${active} active${active > 1 ? "s" : ""}).` : "Toutes les fonctions sont actives.");
+}
+
+// ---------------------------------------------------------------------------
+// Annonces importantes
+// ---------------------------------------------------------------------------
+const UNIT_MS: Record<string, number> = { hours: 3600e3, days: 86400e3, weeks: 7 * 86400e3 };
+
+export async function createAnnouncementAction(formData: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const title = str(formData, "title", 120);
+  const message = str(formData, "message", 600);
+  const level = oneOf(ANNOUNCE_LEVELS.map((l) => l.value), str(formData, "level", 10));
+  const amount = Math.floor(Number(str(formData, "amount", 6)));
+  const unit = str(formData, "unit", 10);
+  const back = "/admin?tab=announcements";
+  if (message.length < 3) return go(back, "error", "Écris le texte de l’annonce.");
+  if (!level) return go(back, "error", "Choisis une importance.");
+  if (!Number.isFinite(amount) || amount < 1 || amount > 1000) return go(back, "error", "Durée invalide (1 à 1000).");
+  const end = new Date();
+  if (unit in UNIT_MS) end.setTime(end.getTime() + amount * UNIT_MS[unit]);
+  else if (unit === "months") end.setMonth(end.getMonth() + amount);
+  else return go(back, "error", "Unité de durée invalide.");
+  const res = await rest(`/announcements`, {
+    method: "POST",
+    body: { title, message, level, starts_at: new Date().toISOString(), ends_at: end.toISOString(), created_by: admin.id },
+    prefer: "return=minimal",
+  });
+  if (!res.ok) return go(back, "error", `Publication impossible : ${res.error}`);
+  revalidateTag("announcements");
+  revalidatePath("/", "layout");
+  return go(back, "ok", "Annonce publiée : elle s’affiche en haut du site.");
+}
+
+export async function updateAnnouncementAction(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const id = str(formData, "id", 50);
+  const title = str(formData, "title", 120);
+  const message = str(formData, "message", 600);
+  const level = oneOf(ANNOUNCE_LEVELS.map((l) => l.value), str(formData, "level", 10));
+  const endsAt = parisLocalToISO(str(formData, "ends_at", 40));
+  const back = "/admin?tab=announcements";
+  if (!isUuid(id) || message.length < 3 || !level || !endsAt) return go(back, "error", "Texte, importance et date de fin sont obligatoires.");
+  const res = await rest(`/announcements?id=eq.${id}`, { method: "PATCH", body: { title, message, level, ends_at: endsAt }, prefer: "return=minimal" });
+  if (!res.ok) return go(back, "error", `Modification impossible : ${res.error}`);
+  revalidateTag("announcements");
+  revalidatePath("/", "layout");
+  return go(back, "ok", "Annonce modifiée.");
+}
+
+export async function deleteAnnouncementAction(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const id = str(formData, "id", 50);
+  if (!isUuid(id)) return go("/admin?tab=announcements", "error", "Requête invalide.");
+  const res = await rest(`/announcements?id=eq.${id}`, { method: "DELETE", prefer: "return=minimal" });
+  if (!res.ok) return go("/admin?tab=announcements", "error", `Suppression impossible : ${res.error}`);
+  revalidateTag("announcements");
+  revalidatePath("/", "layout");
+  return go("/admin?tab=announcements", "ok", "Annonce supprimée.");
 }

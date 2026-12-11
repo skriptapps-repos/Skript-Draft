@@ -5,6 +5,7 @@ import PasswordInput from "@/components/PasswordInput";
 import { loginAction, signupAction } from "@/app/actions";
 import { getCurrentProfile } from "@/lib/supabase";
 import { first } from "@/lib/format";
+import { getLocks } from "@/lib/locks";
 
 export const metadata = { title: "Connexion" };
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ export default async function LoginPage({ searchParams }: { searchParams: SP }) 
   const sp = await searchParams;
   if (await getCurrentProfile()) redirect("/dashboard");
   const next = first(sp.next);
+  const locks = await getLocks();
 
   return (
     <div className="ac-wrap page-in">
@@ -40,6 +42,7 @@ export default async function LoginPage({ searchParams }: { searchParams: SP }) 
               <span>Mot de passe</span>
               <PasswordInput name="password" autoComplete="current-password" required />
             </label>
+            {locks.login && <p className="ac-warn" role="status">🔒 La connexion est temporairement réservée aux administrateurs.</p>}
             <button type="submit" className="btn btn-primary">Se connecter</button>
             <Link href="/forgot-password" className="muted small">Mot de passe oublié ?</Link>
           </form>
@@ -60,7 +63,8 @@ export default async function LoginPage({ searchParams }: { searchParams: SP }) 
               <span>Mot de passe</span>
               <PasswordInput name="password" minLength={8} autoComplete="new-password" required rules />
             </label>
-            <button type="submit" className="btn btn-primary">Créer mon compte</button>
+            {locks.signup && <p className="ac-warn" role="status">⛔ Les inscriptions sont temporairement fermées.</p>}
+            <button type="submit" className="btn btn-primary" disabled={locks.signup}>Créer mon compte</button>
           </form>
         </section>
       </div>

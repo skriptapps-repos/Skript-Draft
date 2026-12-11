@@ -1,12 +1,15 @@
 import { notFound } from "next/navigation";
 import { UnsignedNote } from "@/components/UnsignedNote";
 import { getAppLive } from "@/lib/app-data";
+import { getLocks } from "@/lib/locks";
+import DlLink from "@/components/DlLink";
 
 export const metadata = { title: "Anciennes versions" };
 
 export default async function ArchivesPage({ params }) {
   const app = await getAppLive((await params).slug);
   if (!app) notFound();
+  const locks = await getLocks();
   return (
     <>
     <UnsignedNote variant="full" />
@@ -21,8 +24,8 @@ export default async function ArchivesPage({ params }) {
           </div>
           <p className="ar-note">{v.titre}</p>
           <div className="file-btns">
-            <a className="chip" href={v.setup.url}>Installateur (.exe)</a>
-            {v.portable && <a className="chip" href={v.portable.url}>Portable (.exe)</a>}
+            <DlLink locked={i === 0 ? locks.allDl : locks.oldDl} className="chip" href={v.setup.url}>Installateur (.exe)</DlLink>
+            {v.portable && <DlLink locked={i === 0 ? locks.allDl : locks.oldDl} className="chip" href={v.portable.url}>Portable (.exe)</DlLink>}
             {v.releaseUrl && <a className="chip" href={v.releaseUrl} target="_blank" rel="noopener noreferrer">Notes sur GitHub</a>}
           </div>
         </article>

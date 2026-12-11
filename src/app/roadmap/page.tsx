@@ -8,6 +8,7 @@ import { voteFeatureAction } from "@/app/actions2";
 import { getCurrentProfile, rest, type FeatureRequest } from "@/lib/supabase";
 import { FEATURE_STATUS_LABEL, first, fmtDate } from "@/lib/format";
 import { fetchUsernames } from "@/lib/users";
+import { getLocks } from "@/lib/locks";
 
 export const metadata = { title: "Boîte à idées & feuille de route" };
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 export default async function RoadmapPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const profile = await getCurrentProfile();
+  const locks = await getLocks();
 
   const [ideasRes, votesRes, notesRes] = await Promise.all([
     rest<FeatureRequest[]>("/feature_requests?order=pinned_at.desc.nullslast,votes_count.desc,created_at.desc&limit=200", { anon: true }),
@@ -46,7 +48,8 @@ export default async function RoadmapPage({ searchParams }: { searchParams: SP }
           <form action={createFeatureRequestAction} className="ac-form">
             <label className="ac-field"><span>Titre</span><input className="ac-input" name="title" minLength={4} maxLength={120} required /></label>
             <label className="ac-field"><span>Description (facultatif)</span><textarea className="ac-input" name="description" maxLength={2000} style={{ minHeight: 80 }} /></label>
-            <div><button type="submit" className="btn btn-primary">Proposer</button></div>
+            {locks.ideas && <p className="ac-warn" role="status">⛔ Les nouvelles idées sont temporairement désactivées (les votes restent possibles).</p>}
+            <div><button type="submit" className="btn btn-primary" disabled={locks.ideas}>Proposer</button></div>
           </form>
         ) : (
           <p className="muted"><Link href="/login?next=/roadmap">Connecte-toi</Link> pour proposer une idée ou voter.</p>

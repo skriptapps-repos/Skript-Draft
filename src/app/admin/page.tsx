@@ -9,9 +9,11 @@ import Select from "@/components/Select";
 import UserLink from "@/components/UserLink";
 import {
   adminUpdateProfileAction,
+  createAnnouncementAction,
   createChangelogAction,
   createNewsAction,
   deleteAccountAction,
+  deleteAnnouncementAction,
   deleteBugAction,
   deleteChangelogAction,
   deleteFeatureRequestAction,
@@ -20,8 +22,10 @@ import {
   togglePinIdeaAction,
   updateNewsAction,
   reviewBetaApplicationAction,
+  saveLocksAction,
   setBadgesAction,
   unbanUserAction,
+  updateAnnouncementAction,
   updateBugAction,
   updateChangelogAction,
   saveIdeaNoteAction,
@@ -36,6 +40,7 @@ import {
   getCurrentProfile,
   rest,
   supabaseCount,
+  type Announcement,
   type Ban,
   type BanAppeal,
   type BugReport,
@@ -45,8 +50,12 @@ import {
   type NewsItem,
   type Profile,
   type Report,
+  type SiteSetting,
 } from "@/lib/supabase";
+import { LOCK_DEFS } from "@/lib/locks";
 import {
+  ANNOUNCE_LEVELS,
+  BAN_UNITS,
   BUG_STATUS_LABEL,
   FEATURE_STATUS_LABEL,
   REPORT_REASONS,
@@ -70,6 +79,8 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 const ALL_TABS = [
   ["members", "Membres & candidatures", "admin"],
   ["bans", "Bannissements", "admin"],
+  ["announcements", "Annonces", "admin"],
+  ["settings", "Restrictions", "admin"],
   ["changelogs", "Changelogs", "admin"],
   ["news", "Actualités", "admin"],
   ["bugs", "Bugs", "staff"],
@@ -122,6 +133,8 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
 
       {tab === "members" && <MembersTab me={me} q={first(sp.q)} roleFilter={first(sp.role)} userId={first(sp.user)} />}
       {tab === "bans" && <BansTab />}
+      {tab === "announcements" && <AnnouncementsTab />}
+      {tab === "settings" && <SettingsTab />}
       {tab === "changelogs" && <ChangelogsTab />}
       {tab === "news" && <NewsTab />}
       {tab === "bugs" && <BugsTab />}
@@ -779,6 +792,106 @@ async function BansTab() {
           </div>
         </section>
       )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Restrictions du site
+// ---------------------------------------------------------------------------
+async function SettingsTab() {
+  const res = await rest<SiteSetting[]>("/site_settings?select=*");
+  const state = Object.fromEntries((res.data ?? []).map((r) => [r.key, r]));
+  const activeCount = LOCK_DEFS.filter((d) => state[d.key]?.enabled).length;
+  return (
+    <section className="ac-card">
+      <h2>Restrictions du site ({activeCount} active{activeCount > 1 ? "s" : ""})</h2>
+      <p className="muted small">Coche une catégorie pour bloquer la fonction : les boutons correspondants sont grisés pour tout le monde. Décoche pour la réactiver à tout moment. La connexion d’un compte administrateur n’est jamais bloquée.</p>
+      <form action={saveLocksAction} className="ac-form">
+        <div className="ac-list">
+          {LOCK_DEFS.map((d) => {
+            const on = !!state[d.key]?.enabled;
+            return (
+              <label key={d.key} className={`ac-item ac-lock${on ? " on" : ""}`}>
+                <span className="ac-lock-top">
+                  <input type="checkbox" name={d.key} defaultChecked={on} />
+                  <b>{d.label}</b>
+                  <Pill tone={on ? "err" : "ok"}>{on ? "Bloqué" : "Actif"}</Pill>
+                </span>
+                <span className="muted small">{d.help}</span>
+              </label>
+            );
+          })}
+        </div>
+        <div><button type="submit" className="btn btn-primary">Enregistrer les restrictions</button></div>
+      </form>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Annonces importantes
+// ---------------------------------------------------------------------------
+async function AnnouncementsTab() {
+  const res = await rest<Announcement[]>("/announcements?select=*&order=created_at.desc&limit=100");
+  const items = res.data ?? [];
+  const now = Date.now();
+  const tone = { low: "ok", medium: "warn", high: "err" } as const;
+  const levelLabel = { low: "Faible", medium: "Modérée", high: "Grave" } as const;
+  return (
+    <>
+      <section className="ac-card">
+        <h2>Publier une annonce</h2>
+        <p className="muted small">L’annonce s’affiche tout en haut du site pendant la durée choisie : verte (faible), jaune (modérée) ou rouge (grave, non masquable).</p>
+        <form action={createAnnouncementAction} className="ac-form">
+          <div className="ac-row-split">
+            <label className="ac-field"><span>Titre (facultatif)</span><input className="ac-input" name="title" maxLength={120} placeholder="Maintenance prévue" /></label>
+            <div className="ac-field"><span>Importance</span><Select name="level" defaultValue="low" options={ANNOUNCE_LEVELS} /></div>
+          </div>
+          <label className="ac-field"><span>Message</span><textarea className="ac-input" name="message" minLength={3} maxLength={600} required style={{ minHeight: 80 }} /></label>
+          <div className="ac-row-split">
+            <label className="ac-field"><span>Durée d’affichage</span><input className="ac-input" type="number" name="amount" min={1} max={1000} defaultValue={1} /></label>
+            <div className="ac-field"><span>Unité</span><Select name="unit" defaultValue="days" options={BAN_UNITS.filter((u) => u.value !== "years")} /></div>
+          </div>
+          <div><button type="submit" className="btn btn-primary">Publier l’annonce</button></div>
+        </form>
+      </section>
+
+      <section className="ac-card">
+        <h2>Annonces ({items.length})</h2>
+        {items.length === 0 ? <p className="muted">Aucune annonce.</p> : (
+          <div className="ac-list">
+            {items.map((a) => {
+              const active = Date.parse(a.starts_at) <= now && Date.parse(a.ends_at) > now;
+              return (
+                <article key={a.id} className="ac-item">
+                  <div className="ac-meta">
+                    <Pill tone={tone[a.level]}>{levelLabel[a.level]}</Pill>
+                    <Pill tone={active ? "ok" : "neutral"}>{active ? "Affichée" : "Terminée"}</Pill>
+                    <span>jusqu’au {fmtDateTime(a.ends_at)}</span>
+                  </div>
+                  {a.title && <h4>{a.title}</h4>}
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{a.message}</p>
+                  <details className="ac-edit">
+                    <summary>Modifier cette annonce</summary>
+                    <form action={updateAnnouncementAction} className="ac-form" style={{ marginTop: ".6rem" }}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <div className="ac-row-split">
+                        <label className="ac-field"><span>Titre</span><input className="ac-input" name="title" defaultValue={a.title} maxLength={120} /></label>
+                        <div className="ac-field"><span>Importance</span><Select name="level" defaultValue={a.level} options={ANNOUNCE_LEVELS} /></div>
+                        <label className="ac-field"><span>Fin de l’affichage</span><input className="ac-input" type="datetime-local" name="ends_at" defaultValue={toInputDateTime(a.ends_at)} required /></label>
+                      </div>
+                      <label className="ac-field"><span>Message</span><textarea className="ac-input" name="message" defaultValue={a.message} minLength={3} maxLength={600} required style={{ minHeight: 80 }} /></label>
+                      <div><button type="submit" className="btn btn-primary">Enregistrer les modifications</button></div>
+                    </form>
+                  </details>
+                  <form action={deleteAnnouncementAction}><input type="hidden" name="id" value={a.id} /><button type="submit" className="btn ac-btn-danger">Supprimer</button></form>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </>
   );
 }

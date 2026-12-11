@@ -3,6 +3,7 @@ import BugForm from "@/components/BugForm";
 import Flash from "@/components/Flash";
 import Pill, { bugTone, severityTone } from "@/components/Pill";
 import { getPublicVersions } from "@/lib/app-data";
+import { getLocks } from "@/lib/locks";
 import { SUPABASE_URL, getCurrentProfile, rest, type BugReport } from "@/lib/supabase";
 import { BUG_STATUS_LABEL, SEVERITY_LABEL, first, fmtDateTime } from "@/lib/format";
 
@@ -14,6 +15,7 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 export default async function BugPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const profile = await getCurrentProfile();
+  const locks = await getLocks();
   const [versions, mine] = await Promise.all([
     getPublicVersions(),
     profile ? rest<BugReport[]>(`/bug_reports?user_id=eq.${profile.id}&order=created_at.desc`) : Promise.resolve(null),
@@ -37,7 +39,11 @@ export default async function BugPage({ searchParams }: { searchParams: SP }) {
 
       <section className="ac-card">
         <p className="muted small">Seules les versions publiées publiquement sont proposées.</p>
-        <BugForm channel="stable" versions={versions} windowsVersion={profile?.windows_version ?? ""} pc={profile?.pc_config} anonymous={!profile} />
+        {locks.bugs ? (
+          <p className="ac-warn" role="status">⛔ Les rapports de bug sont temporairement désactivés. Réessaie plus tard.</p>
+        ) : (
+          <BugForm channel="stable" versions={versions} windowsVersion={profile?.windows_version ?? ""} pc={profile?.pc_config} anonymous={!profile} />
+        )}
       </section>
 
       {profile && (

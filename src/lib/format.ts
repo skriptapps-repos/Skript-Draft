@@ -96,3 +96,9 @@ export const BAN_UNITS = [
   { value: "months", label: "Mois" },
   { value: "years", label: "Années" },
 ] as const;
+
+export const ANNOUNCE_LEVELS = [
+  { value: "low", label: "Faible (vert)" },
+  { value: "medium", label: "Modéré (jaune)" },
+  { value: "high", label: "Grave (rouge)" },
+] as const;
